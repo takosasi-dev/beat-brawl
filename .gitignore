@@ -1,0 +1,13 @@
+# Godot
+.godot/
+/build/
+*.tmp
+
+# Blender の描き出しの連番(tools/gd.py art で作り直せる。シートは assets/sprites/ に入れる)
+/art_out/
+
+# OS / エディター
+.DS_Store
+Thumbs.db
+.vscode/
+__pycache__/
