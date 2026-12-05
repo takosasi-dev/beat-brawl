@@ -1,6 +1,6 @@
 # このプロジェクトで使う Godot の API 名が、この版の ClassDB に実在するかを確かめて印字する(仕様書 §0「推測で書かない」)。
 # 実行: python tools/gd.py run res://tools/api_probe.gd   全部あれば API_OK、無ければ MISSING の行と終了コード 1。
-# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。曲の位置と 2 層の再生の名前を足した。
+# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。曲の位置と 2 層の再生、Phase 1 の画面・入力・効果音の名前を足した。
 extends SceneTree
 
 const CLASSES := ["AudioStreamSynchronized", "AudioStreamWAV", "AudioStreamPlayer"]
@@ -11,9 +11,10 @@ const METHODS := {
 	"FileAccess": ["get_file_as_string", "get_file_as_bytes", "open", "store_string"],
 	"JSON": ["parse_string", "stringify"],
 	"RegEx": ["create_from_string", "search_all"],
-	"SceneTree": ["create_timer", "quit"],
+	"SceneTree": ["create_timer", "quit", "change_scene_to_file"],
 	"OS": ["get_cmdline_user_args", "get_cmdline_args"],
-	"CanvasItem": ["draw_line", "draw_arc", "draw_circle"],
+	"CanvasItem": ["draw_line", "draw_arc", "draw_circle", "draw_polyline", "draw_colored_polygon", "draw_rect", "draw_string",
+		"draw_string_outline", "queue_redraw"],
 	# 曲の位置(仕様書 §9.5。公式の手引き「Sync the gameplay with audio and music」の式)
 	"AudioStreamPlayer": ["play", "stop", "get_playback_position"],
 	"AudioServer": ["get_time_since_last_mix", "get_output_latency", "get_mix_rate", "get_driver_name"],
@@ -21,6 +22,12 @@ const METHODS := {
 	"AudioStreamSynchronized": ["set_sync_stream", "set_sync_stream_volume", "get_sync_stream_volume", "set_stream_count"],
 	"Time": ["get_ticks_usec", "get_ticks_msec"],
 	"ProjectSettings": ["globalize_path"],
+	# Phase 1: 面の画面・入力の割り当て・効果音・面の一覧
+	"Input": ["get_axis", "is_action_just_pressed", "is_action_pressed", "action_press", "action_release"],
+	"InputMap": ["has_action", "add_action", "action_add_event", "action_get_events"],
+	"AudioStream": ["get_length"],
+	"DirAccess": ["get_directories_at", "get_files_at"],
+	"Engine": ["get_process_frames"],
 }
 const PROPS := {
 	"AnimatedSprite2D": ["sprite_frames", "centered", "offset", "flip_h", "frame", "animation", "speed_scale"],
@@ -28,9 +35,14 @@ const PROPS := {
 	"Label": ["text", "horizontal_alignment"],
 	"AudioStreamPlayer": ["stream", "playing", "volume_db"],
 	"AudioStreamSynchronized": ["stream_count"],
+	"InputEventKey": ["physical_keycode"],
+	"InputEventJoypadButton": ["button_index"],
+	"InputEventJoypadMotion": ["axis", "axis_value"],
+	"CanvasItem": ["modulate"],
 }
 const SIGNALS := {
 	"AnimatedSprite2D": ["frame_changed", "animation_finished"],
+	"CanvasItem": ["draw"],
 }
 
 
@@ -56,6 +68,9 @@ func _initialize() -> void:
 			if not ClassDB.class_has_signal(cls, s):
 				print("MISSING signal %s.%s" % [cls, s])
 				missing += 1
+	if ThemeDB.fallback_font == null:
+		print("MISSING ThemeDB.fallback_font")
+		missing += 1
 	print("Godot %s" % Engine.get_version_info()["string"])
 	print("audio driver %s、mix_rate %d" % [AudioServer.get_driver_name(), AudioServer.get_mix_rate()])
 	if missing == 0:

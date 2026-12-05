@@ -1,0 +1,9 @@
+{ "version": 1, "id": "1-1", "bpm": 120, "bars": 16, "offset_ms": 0,
+  "music": { "base": "base.wav", "fever": "fever.wav" },
+  "waves": [
+    { "bar": 1, "enemies": [ { "kind": "dummy", "x": 560 } ] },
+    { "bar": 5, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 9, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 10, "enemies": [ { "kind": "puncher", "x": 120 } ] },
+    { "bar": 13, "enemies": [ { "kind": "puncher", "x": 1150 } ] }
+  ] }

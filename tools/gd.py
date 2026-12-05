@@ -1,11 +1,12 @@
 """Godot と Blender を窓なしで回す入口(取り込み・テスト・書き出し・exe の smoke・絵の描き出し)。
 Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の godot / blender)。user:// は build/appdata に分ける。
-写し元: knock-chain の tools/gd.py(コミット 242bcba)。名前だけ替えた。
+写し元: knock-chain の tools/gd.py(コミット 242bcba。devsmoke は acc40f8)。名前だけ替えた。
 
     python tools/gd.py import
     python tools/gd.py test [test_core ...]
     python tools/gd.py export          build/BeatBrawl.exe を作る
-    python tools/gd.py smoke           書き出した exe を --headless --smoke で起動し、終了コード 0 と SMOKE_OK を見る
+    python tools/gd.py smoke [引数]    書き出した exe を --headless --smoke で起動し、終了コード 0 と SMOKE_OK を見る(例: smoke --calib)
+    python tools/gd.py devsmoke [引数] 書き出さずに、開発版の Godot で同じ smoke を回す(実行時エラーを SCRIPT ERROR で拾う)
     python tools/gd.py art [<物> ...]  Blender で描き出し(art_out/)、シートにまとめる(assets/sprites/)
     python tools/gd.py run res://tools/<スクリプト>.gd [引数 ...]
 """
@@ -78,7 +79,9 @@ def main() -> int:
         if not EXE.exists():
             print("先に python tools/gd.py export")
             return 1
-        return _run([str(EXE), "--headless", "--", "--smoke"], 120, need=b"SMOKE_OK")
+        return _run([str(EXE), "--headless", "--", "--smoke", *rest], 120, need=b"SMOKE_OK")
+    if cmd == "devsmoke":
+        return godot(["--", "--smoke", *rest], timeout=120, need=b"SMOKE_OK")
     if cmd == "art":
         out = ROOT / "art_out"
         code = _run([BLENDER, "--background", "--factory-startup", "--python", str(ROOT / "tools" / "art" / "render.py"),

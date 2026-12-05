@@ -1,5 +1,5 @@
-# 殴る人の形・骨・動き(待機 2 拍・弱い殴り 1 拍)。render.py が build(kit) を呼ぶ。右(+X)を向く。左向きは Godot の flip_h。
-# 動きは 1 拍 = 24 コマで作る(仕様書 §9.9)。弱い殴りは拍の頭(最初のコマ)で当たる形にし、印 hit を付ける。
+# 殴る人の形・骨・動き(待機 2 拍・弱い殴り 1 拍・歩く 2 拍・強い殴り 2 拍・避ける 1 拍)。render.py が build(kit) を呼ぶ。右(+X)を向く。左向きは flip_h。
+# 動きは 1 拍 = 24 コマで作る(仕様書 §9.9)。弱い殴りは拍の頭(最初のコマ)、強い殴りは溜めの 1 拍の後(2 拍目の頭)で当たる形にし、印 hit を付ける。
 # 写し元: knock-chain の art_src/player.py(コミット 242bcba)の骨と部品の組み方。形・色・動きはこのゲームの物。
 from palette import PALETTE as P
 
@@ -64,6 +64,33 @@ def build(kit):
     rig.pose(75, {**GUARD, "spine": 14, "arm_n": 45, "fore_n": 85}, offset=(0.03, -0.035))
     rig.pose(85, GUARD, offset=(0, -0.035))
 
+    # 歩く(101〜148 = 2 拍、1 拍に 1 歩): 足を前後に開いた所(拍の頭)で沈み、すれ違う所で浮く。拳は構えたまま
+    step_n = {**GUARD, "thigh_n": 28, "shin_n": -6, "thigh_f": -24, "shin_f": -18}
+    pass_n = {**GUARD, "thigh_n": -4, "shin_n": -12, "thigh_f": 12, "shin_f": -48}
+    step_f = {**GUARD, "thigh_n": -24, "shin_n": -18, "thigh_f": 28, "shin_f": -6, "arm_f": 40, "arm_n": 36}
+    pass_f = {**GUARD, "thigh_n": 12, "shin_n": -48, "thigh_f": -4, "shin_f": -12}
+    for f, pose, down in ((101, step_n, -0.06), (113, pass_n, -0.01), (125, step_f, -0.06), (137, pass_f, -0.01), (149, step_n, -0.06)):
+        rig.pose(f, pose, offset=(0, down))
+    # 強い殴り(161〜208 = 2 拍): 1 拍目は奥の拳を引いて溜め、2 拍目の頭(185)で奥の拳を突き出して当たる(印 hit)→ 構えへ戻る
+    wind = {**GUARD, "spine": -16, "head": 6, "arm_f": -95, "fore_f": 150, "arm_n": 60, "fore_n": 90,
+            "thigh_n": 22, "shin_n": -44, "thigh_f": -20, "shin_f": -26}
+    cross = {**GUARD, "spine": 28, "head": -16, "arm_f": 96, "fore_f": 2, "arm_n": 20, "fore_n": 120,
+             "thigh_n": 40, "shin_n": -20, "thigh_f": -30, "shin_f": -6}
+    rig.pose(161, GUARD, offset=(0, -0.035))
+    rig.pose(172, wind, offset=(-0.04, -0.1))
+    rig.pose(184, {**wind, "arm_f": -105, "spine": -20}, offset=(-0.05, -0.11))
+    rig.pose(185, cross, offset=(0.14, -0.06))
+    rig.pose(192, {**cross, "arm_f": 90, "fore_f": 8}, offset=(0.13, -0.06))
+    rig.pose(201, {**GUARD, "spine": 16, "arm_f": 55, "fore_f": 85}, offset=(0.05, -0.04))
+    rig.pose(209, GUARD, offset=(0, -0.035))
+    # 避ける(221〜244 = 1 拍): 後ろへ身をそらし、腕で顔を守る → 構えへ戻る(下がる動きは core が足元を動かす)
+    duck = {**GUARD, "spine": -34, "head": 14, "arm_n": 70, "fore_n": 120, "arm_f": 80, "fore_f": 115,
+            "thigh_n": 45, "shin_n": -40, "thigh_f": 10, "shin_f": -55}
+    rig.pose(221, GUARD, offset=(0, -0.035))
+    rig.pose(226, duck, offset=(-0.12, -0.16))
+    rig.pose(236, duck, offset=(-0.1, -0.15))
+    rig.pose(245, GUARD, offset=(0, -0.035))
+
     return {
         "size_px": (320, 320),
         "center_m": (0.3, 0.86),  # 画の中心。足元(0, 0)は下から 22 px
@@ -71,5 +98,8 @@ def build(kit):
         "animations": {
             "idle": {"start": 1, "end": 48, "loop": True, "beats": 2},
             "light": {"start": 61, "end": 84, "loop": False, "beats": 1, "marks": {"hit": 61}},
+            "walk": {"start": 101, "end": 148, "loop": True, "beats": 2},
+            "heavy": {"start": 161, "end": 208, "loop": False, "beats": 2, "marks": {"hit": 185}},
+            "dodge": {"start": 221, "end": 244, "loop": False, "beats": 1},
         },
     }

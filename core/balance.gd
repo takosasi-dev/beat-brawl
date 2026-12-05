@@ -1,12 +1,54 @@
-# 調整値。数値はここだけに置く(INV-6)。初期値は仕様書 §9.11 の目安で根拠は無い。Phase 0〜1 で測って決め、§8.2 に書く。
-# Phase 0 で使うのは、刻み・1 フレームの上限・1 拍のコマ数・タイミング合わせの試作・smoke の値だけ。
+# 調整値。数値はここだけに置く(INV-6)。初期値は仕様書 §9.11 の目安で根拠は無い。Phase 1 で依頼者が遊んで決め、§8.2 に書く。
+# 「§9.11 に無い」と書いた値は、Phase 1 の担当が置いた仮の値(依頼者に見てもらう)。距離は px(画面 1 m = 80 px)、時間は tick か ms。
 extends RefCounted
 
 const TICK_HZ := 120
 const MAX_STEPS_PER_FRAME := 16
 const FRAMES_PER_BEAT := 8  # 絵の 1 拍のコマ数(§9.9)。tools/art/render.py の描き出しの刻みと同じ(test_art が見る)
 
-# タイミング合わせの試作(FR-14・R-1)。1 回の測定で数える押した数、ずれの提案の範囲と刻み(FR-15)
+# --- 拍の判定(§9.6・§9.11)
+const PERFECT_MS := 40
+const GOOD_MS := 100
+const TIMING_MUL := {"miss": 0.5, "good": 1.0, "perfect": 1.5}  # OFFBEAT_MUL・ON_BEAT_MUL
+const COUNTER_MUL := 2.0  # 見切り避けの次の技(Phase 2)
+const FEVER_STREAK := 16  # Phase 2
+const FEVER_BARS := 8  # Phase 2
+const FEVER_MUL := 2.0  # Phase 2
+const HITSTOP_TICKS := {"miss": 0, "good": 2, "perfect": 4}  # 外れの 0 は §9.11 に無い(外れは手応えも弱く。D-3)
+const HITSTOP_HEAVY_ADD := 2
+const PLAYER_HP := 5  # Phase 1 では減らない(被弾の体力は Phase 2。§1 の最初の 16 小節は当たっても減らない)
+
+# --- 面(§9.11 に無い)。1 画面の横 1 列。core の x は画面の px、床は ui が描く
+const STAGE_MIN_X := 80.0
+const STAGE_MAX_X := 1200.0
+const PLAYER_START_X := 400.0
+
+# --- 殴る人(§9.11 に無い)
+const WALK_SPEED := 300.0  # px/秒
+const LIGHT_REACH := 120.0  # 前へ届く距離(足元の x の差)
+const LIGHT_BACK := 20.0  # 少し後ろ(重なっている敵)にも当たる
+const LIGHT_DAMAGE := [1.0, 1.0, 2.0]  # 弱い殴りの 1・2・3 回目(3 回目は吹き飛ばす。FR-2)
+const LIGHT_LOCK_TICKS := 18  # 弱い殴りの後、次の技・歩くを受けない(150 ms)
+const LIGHT_CHAIN_BEATS := 1.5  # 前の弱い殴りからこの拍の数の内なら 2・3 回目に数える
+const HEAVY_DAMAGE := 3.0
+const HEAVY_REACH := 140.0  # 拍を外した強い殴りは前の 1 体だけ
+const HEAVY_WIDE := 220.0  # 拍に乗った強い殴りは前後のこの距離の敵を全部巻き込む(FR-3)
+const HEAVY_RECOVER_TICKS := 24  # 当たった後に動けない(200 ms)
+const DODGE_TICKS := 24  # 後ろへ下がる長さ(200 ms)。この間は無敵(FR-4)
+const DODGE_DIST := 130.0
+const DODGE_RECOVER_TICKS := 6  # 下がり終えてから次の技まで
+
+# --- 敵(§9.8。§9.11 に無い)。ENEMY_HIT_MS は §9.11
+const ENEMY_HIT_MS := 120
+const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
+const PUNCHER_STEP := 110.0  # 1 拍で歩く距離
+const PUNCHER_STEP_TICKS := 24  # その距離を何 tick で歩くか(拍の頭から)
+const PUNCHER_RANGE := 100.0  # ここまで近づいたら数えを始める
+const PUNCHER_REACH := 140.0  # 殴りの届く距離(前へ)
+const KNOCK_SPEED := 900.0  # 吹き飛ばしの初めの速さ(px/秒)
+const KNOCK_DECEL := 3600.0  # 吹き飛ばしの減り(px/秒²)
+
+# --- タイミング合わせ(FR-14・R-1)。1 回の測定で数える押した数、ずれの提案の範囲と刻み(FR-15)
 const CALIB_PRESSES := 64
 const CALIB_MIN_VALID := 8  # これより少なければ提案しない
 const OFFSET_MIN_MS := -100
@@ -16,7 +58,25 @@ const OFFSET_STEP_MS := 5
 const LAYER_OFF_DB := -80.0  # 鳴らさない層の音量
 const DRIFT_SETTLE_MS := 2000.0  # 曲の位置 − 壁の時計 を見始めるまで(再生の出だしを除く)
 const DRIFT_WINDOW_MS := 1000.0  # その差を平均する長さ
-const DEMO_FEVER_BARS := 4  # Phase 0 の画面: 4 小節ごとに fever の層を入れ・切りする(小節の頭で)
+const DEMO_FEVER_BARS := 4  # タイミング合わせの画面: 4 小節ごとに fever の層を入れ・切りする(小節の頭で)
 
-const SMOKE_SECONDS := 1.0  # --smoke で始めてから終わるまで(§9.12)
-const SMOKE_MIN_SONG_MS := 300  # --smoke の終わりに、曲の位置がここまで進んでいること
+# --- 画面の演出(共通 §4。ui だけが使う。時間は ms)
+const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面は Phase 3。今は起動引数 --shake=0|half|full
+const SHAKE_HIT := {"miss": 0.0, "good": 4.0, "perfect": 7.0}  # 当たりの揺れ(px)
+const SHAKE_HEAVY_ADD := 5.0
+const SHAKE_HURT := 8.0
+const SHAKE_MS := 200
+const FLASH_MS := 70  # 白く光る長さ(1 コマ強)
+const SPARK_MS := 260  # 当たりの印(ぴったり・良・外れで色と形を変える。FR-5)
+const JUDGE_TEXT_MS := 450  # 押した時の判定の字
+const DOWN_FADE_MS := 600
+const BUMP_MS := 200  # 乗り続けた数の字が跳ねる
+const BUMP_SCALE := 0.45
+const STAGE_END_WAIT_MS := 2500  # 面が終わってから最初からやり直すまで
+const SFX_VOLUME_DB := -6.0
+const SFX_VOICES := 8
+const BOT_EARLY_MS := 25  # bot が避けるを敵の殴る拍より早く押す長さ
+
+const SMOKE_TIMEOUT_SECONDS := 90.0  # --smoke の打ち切り(16 小節 = 32 秒の曲を実時間で流す)
+const SMOKE_SECONDS := 1.0  # タイミング合わせの画面の --smoke(1 秒)
+const SMOKE_MIN_SONG_MS := 300

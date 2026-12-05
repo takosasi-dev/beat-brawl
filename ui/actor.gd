@@ -1,6 +1,6 @@
 # シートの絵を足元の点で立たせる AnimatedSprite2D。ノードの位置 = 足元。左向きは flip_h(足元の点も左右を返す)。
 # 印(marks)の付いたコマに入ると mark を出す(演出の時刻合わせ用)。拍の長さの動きは曲の速さで流す(D-8)。
-# 写し元: knock-chain の ui/actor.gd(コミット 242bcba)。play_beats・show_beat を足した。
+# 写し元: knock-chain の ui/actor.gd(コミット 242bcba)。play_beats・show_beat・show_frame を足した。
 extends AnimatedSprite2D
 
 signal mark(name: String)
@@ -39,6 +39,18 @@ func show_beat(anim: String, beat: float) -> void:
 	var f := clampi(floori(fposmod(beat, beats) / beats * count), 0, count - 1)
 	if f != frame:
 		frame = f
+	_place()
+
+
+## 止めたまま、動きのコマ f を出す(面の画面: どのコマかは snapshot の進みから決める)。
+func show_frame(anim: String, f: int, facing: int) -> void:
+	if animation != anim or is_playing():
+		stop()
+		animation = anim
+	var c := clampi(f, 0, sprite_frames.get_frame_count(anim) - 1)
+	if c != frame:
+		frame = c
+	flip_h = facing < 0
 	_place()
 
 

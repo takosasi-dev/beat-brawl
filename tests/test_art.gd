@@ -1,4 +1,4 @@
-# 絵の通り道のテスト: シートの表が共通 §5.3 の形(+ 拍の長さ beats、§9.9)で読め、動きとコマの数・印・足元の点が合う。色の表が palette.py と同じ。
+# 絵の通り道のテスト: シートの表が共通 §5.3 の形(+ 拍の長さ beats、§9.9)で読め、動き(待機・弱い殴り・歩く・強い殴り・避ける)とコマの数・印・足元の点が合う。色の表が palette.py と同じ。
 # 写し元: knock-chain の tests/test_art.gd(コミット 242bcba)。物と動きをこのゲームの物にした。
 extends "res://tests/suite.gd"
 
@@ -14,18 +14,20 @@ func test_brawler_sheet_loads() -> bool:
 	if s.is_empty():
 		return true
 	var f: SpriteFrames = s["frames"]
-	for anim: String in ["idle", "light"]:
+	for anim: String in ["idle", "light", "walk", "heavy", "dodge"]:
 		ok(f.has_animation(anim), "動き %s が無い" % anim)
-	eq(f.get_animation_loop("light"), false, "弱い殴りは繰り返さない")
-	eq(f.get_animation_loop("idle"), true, "待機は繰り返す")
+	for anim: String in ["light", "heavy", "dodge"]:
+		eq(f.get_animation_loop(anim), false, "%s は繰り返さない" % anim)
+	for anim: String in ["idle", "walk"]:
+		eq(f.get_animation_loop(anim), true, "%s は繰り返す" % anim)
 	eq(float(s["scale"]), 0.5, "2 倍で描いて半分で出す(共通 §5.2)")
 	return true
 
 
 func test_frames_follow_beats() -> bool:
-	# §9.9: 1 拍あたり FRAMES_PER_BEAT コマ。待機 2 拍・弱い殴り 1 拍
+	# §9.9: 1 拍あたり FRAMES_PER_BEAT コマ。待機 2 拍・弱い殴り 1 拍・歩く 2 拍・強い殴り 2 拍(溜め 1 拍 + 当たって戻る 1 拍)・避ける 1 拍
 	var s := Sprites.load_sheet("brawler")
-	eq(s["beats"], {"idle": 2.0, "light": 1.0}, "動きの拍の長さ")
+	eq(s["beats"], {"idle": 2.0, "light": 1.0, "walk": 2.0, "heavy": 2.0, "dodge": 1.0}, "動きの拍の長さ")
 	for anim: String in s["beats"]:
 		eq(s["frames"].get_frame_count(anim), int(s["beats"][anim]) * B.FRAMES_PER_BEAT, "%s のコマの数" % anim)
 	return true
@@ -47,6 +49,17 @@ func test_light_hits_on_first_frame() -> bool:
 		if "hit" in s["marks"]["light"][i]:
 			at.append(i)
 	eq(at, [0], "hit の印のコマ")
+	return true
+
+
+func test_heavy_hits_after_one_beat() -> bool:
+	# FR-3: 強い殴りは押した拍の次の拍で当たる。絵は 1 拍目が溜め、2 拍目の頭(コマ FRAMES_PER_BEAT)に hit
+	var s := Sprites.load_sheet("brawler")
+	var at: Array = []
+	for i in s["marks"]["heavy"].size():
+		if "hit" in s["marks"]["heavy"][i]:
+			at.append(i)
+	eq(at, [B.FRAMES_PER_BEAT], "強い殴りの hit の印のコマ")
 	return true
 
 

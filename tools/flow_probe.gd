@@ -1,4 +1,4 @@
-# Phase 0 の画面(ui/main.tscn)を窓なしで通す: 拍 + 30 ms ごとに light を押し、測定 1 → 待ち → Space → 測定 2 → 終わり → 曲の終わり まで進むかを見る。
+# タイミング合わせの画面(ui/calib_view.tscn。Phase 0 の画面)を窓なしで通す: 拍 + 30 ms ごとに light を押し、測定 1 → 待ち → Space → 測定 2 → 終わり → 曲の終わり まで進むかを見る。
 # 実行: python tools/gd.py run res://tools/flow_probe.gd   約 100 秒。出力は Dummy(音は出ない)。user:// は gd.py が build/appdata に分ける。
 # 見る物: 提案が −60〜−20 ms、測定 2 の中央値が ±25 ms 以内、結果のファイルに 測定 2 件 + 曲の終わり 1 件。揃えば FLOW_OK。
 extends SceneTree
@@ -23,7 +23,7 @@ func _press(main: Node, action: String) -> void:
 func _run() -> void:
 	if FileAccess.file_exists(RESULTS):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULTS))
-	var main: Node = load("res://ui/main.tscn").instantiate()
+	var main: Node = load("res://ui/calib_view.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	var t0 := Time.get_ticks_msec()

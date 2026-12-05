@@ -1,0 +1,102 @@
+# 面の json(§9.4)を読み、検査する。面は data/stages/<id>/<id>.json(曲の層は同じフォルダ)。読めない・検査に落ちた面は使わない(§10)。
+# 曲の長さ(ms)は ui が読み込んだ曲から渡す(core は曲を読まない)。渡さなければ曲の長さの検査だけ飛ばす。
+# waves_by_beat は「何拍目に何が出るか」(小節 n の頭 = 拍 (n − 1) × 4)。
+extends RefCounted
+
+const Beat := preload("res://core/beat.gd")
+const EnemyKinds := preload("res://core/enemy_kinds.gd")
+const B := preload("res://core/balance.gd")
+
+const DIR := "res://data/stages"
+
+
+static func path_of(id: String) -> String:
+	return DIR.path_join(id).path_join(id + ".json")
+
+
+## data/stages の下の面の id(フォルダの名前)。名前の順。
+static func list_ids() -> Array:
+	var out: Array = []
+	for d: String in DirAccess.get_directories_at(DIR):
+		if FileAccess.file_exists(path_of(d)):
+			out.append(d)
+	out.sort()
+	return out
+
+
+## {stage, errors}。errors が空でなければ stage は使わない。
+static func load_stage(id: String, song_ms: float = -1.0) -> Dictionary:
+	var path := path_of(id)
+	if not FileAccess.file_exists(path):
+		return {"stage": {}, "errors": ["%s が無い" % path]}
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(doc) != TYPE_DICTIONARY:
+		return {"stage": {}, "errors": ["%s を json として読めない" % path]}
+	var errors := validate(doc, song_ms)
+	return {"stage": doc if errors.is_empty() else {}, "errors": errors}
+
+
+static func _is_int(v: Variant) -> bool:
+	return (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and float(v) == floorf(float(v))
+
+
+static func _is_num(v: Variant) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+
+## 検査(§9.4): 版・bpm が正・bars・offset_ms・曲の 2 層の名前・wave の bar が 1〜bars・敵の種類がある・敵の x が面の中。
+## song_ms ≥ 0 なら、曲の長さ ÷ 1 小節の長さ と bars の差が 1 小節未満。
+static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
+	var errors: Array = []
+	if int(doc.get("version", 0)) != 1:
+		errors.append("version が 1 でない")
+	if typeof(doc.get("id")) != TYPE_STRING:
+		errors.append("id が無い")
+	var bpm: Variant = doc.get("bpm")
+	if not _is_num(bpm) or float(bpm) <= 0.0:
+		errors.append("bpm が正の数でない")
+		return errors
+	var bars: Variant = doc.get("bars")
+	if not _is_int(bars) or int(bars) <= 0:
+		errors.append("bars が正の整数でない")
+		return errors
+	var offset: Variant = doc.get("offset_ms")
+	if not _is_int(offset) or int(offset) < 0:
+		errors.append("offset_ms が 0 以上の整数でない")
+		return errors
+	var music: Variant = doc.get("music")
+	if typeof(music) != TYPE_DICTIONARY or typeof(music.get("base")) != TYPE_STRING or typeof(music.get("fever")) != TYPE_STRING:
+		errors.append("music の base・fever が無い")
+	if song_ms >= 0.0:
+		var bar_ms := 4.0 * Beat.period_ms(float(bpm))
+		var got := (song_ms - int(offset)) / bar_ms
+		if absf(got - int(bars)) >= 1.0:
+			errors.append("bars %d が曲の長さ(%.2f 小節)と合わない" % [int(bars), got])
+	var waves: Variant = doc.get("waves")
+	if typeof(waves) != TYPE_ARRAY:
+		errors.append("waves が無い")
+		return errors
+	for w: Variant in waves:
+		if typeof(w) != TYPE_DICTIONARY or not _is_int(w.get("bar")) or typeof(w.get("enemies")) != TYPE_ARRAY:
+			errors.append("wave の形が違う: %s" % [w])
+			continue
+		var bar := int(w["bar"])
+		if bar < 1 or bar > int(bars):
+			errors.append("wave の bar %d が 1〜%d の外" % [bar, int(bars)])
+		for en: Variant in w["enemies"]:
+			if typeof(en) != TYPE_DICTIONARY or not str(en.get("kind")) in EnemyKinds.KINDS:
+				errors.append("知らない敵: %s" % [en])
+			elif not _is_num(en.get("x")) or float(en["x"]) < B.STAGE_MIN_X or float(en["x"]) > B.STAGE_MAX_X:
+				errors.append("敵の x が面の外: %s" % [en])
+	return errors
+
+
+## {拍の番号: [敵, ...]}。同じ小節の wave は 1 つにまとめる。
+static func waves_by_beat(doc: Dictionary) -> Dictionary:
+	var out := {}
+	for w: Dictionary in doc["waves"]:
+		var b := (int(w["bar"]) - 1) * 4
+		if not out.has(b):
+			out[b] = []
+		out[b].append_array(w["enemies"])
+	return out

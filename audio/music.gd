@@ -1,6 +1,6 @@
 # 面の曲の 2 層(base・fever)を 1 つの AudioStreamSynchronized で同じ位置から鳴らし、fever の層の音量を入れ・切りする(FR-9・§4 の 4)。
 # 曲の位置 song_ms() は公式の手引き「Sync the gameplay with audio and music」の式: 再生位置 + 最後に混ぜてからの時間 − 出力の遅れ(§9.5)。
-# 仕様書 §2 の ui/clock の役目もここで持つ(Phase 0 は 1 か所で足りる)。
+# 仕様書 §2 の ui/clock の役目もここで持つ(1 か所で足りる)。
 extends Node
 
 const B := preload("res://core/balance.gd")
@@ -10,6 +10,7 @@ var player: AudioStreamPlayer
 var sync: AudioStreamSynchronized
 var layers := 0  # 読めた層の数
 var fever_on := false
+var length_ms := 0.0  # base の層の長さ(面の json の検査に渡す)
 
 
 ## dir の中の music {base, fever} を読む。2 層とも読めれば true。
@@ -22,6 +23,8 @@ func setup(dir: String, music: Dictionary) -> bool:
 		var s := load(path) as AudioStream if ResourceLoader.exists(path) else null
 		if s != null:
 			sync.set_sync_stream(i, s)
+			if i == 0:
+				length_ms = s.get_length() * 1000.0
 			layers += 1
 	player = AudioStreamPlayer.new()
 	player.stream = sync

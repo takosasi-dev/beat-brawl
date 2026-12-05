@@ -1,0 +1,94 @@
+# 殴る人の状態と動き(FR-1〜FR-4): 歩く・弱い殴り(3 回まで続く)・強い殴り(押した拍の次の拍で当たる)・避ける(後ろへ下がり無敵)。
+# 拍の判定は beat.gd、当たりは world が決める。ここは「いま何をしているか」と、技を始められるか・tick ごとの動きだけ。
+# 跳ぶ(FR-1)は Phase 1 の行に無いので作っていない。
+extends RefCounted
+
+const B := preload("res://core/balance.gd")
+
+var x := B.PLAYER_START_X
+var vx := 0.0  # この tick に動いた速さ(px/秒。snapshot 用)
+var facing := 1
+var move_x := 0  # −1・0・1(次の入力まで続く)
+var hp := B.PLAYER_HP
+var act := "idle"  # idle・walk・light・heavy_wind・heavy・dodge
+var act_tick := 0  # いまの act を始めた tick
+var lock_until := -1  # この tick まで次の技・歩くを受けない
+var combo := 0  # 弱い殴りの何回目か(1〜3)
+var last_light_tick := -1000000
+var heavy_land_tick := -1  # 強い殴りが当たる tick(拍の頭)
+var heavy_timing := ""  # 強い殴りを押した時の判定
+var dodge_until := -1  # この tick まで下がる・無敵
+
+
+func invuln(tick: int) -> bool:
+	return act == "dodge" and tick < dodge_until
+
+
+## 技を始められるか。避けるは避けている間だけ受けない(他の技の途中でも出せる)。
+func can_start(action: String, tick: int) -> bool:
+	if action == "dodge":
+		return not invuln(tick)
+	return tick > lock_until and act != "heavy_wind"
+
+
+## 弱い殴りを始める。何回目か(1〜3)を返す。chain_ticks = 続けて数える長さ。
+func start_light(tick: int, chain_ticks: int) -> int:
+	combo = combo + 1 if combo < 3 and tick - last_light_tick <= chain_ticks else 1
+	last_light_tick = tick
+	_set_act("light", tick)
+	lock_until = tick + B.LIGHT_LOCK_TICKS
+	return combo
+
+
+func start_heavy(tick: int, land_tick: int, timing: String) -> void:
+	_set_act("heavy_wind", tick)
+	heavy_land_tick = maxi(land_tick, tick + 1)
+	heavy_timing = timing
+	combo = 0
+
+
+## 強い殴りが当たった(heavy_land_tick の tick)。
+func land_heavy(tick: int) -> void:
+	_set_act("heavy", tick)
+	lock_until = tick + B.HEAVY_RECOVER_TICKS
+	heavy_land_tick = -1
+
+
+func start_dodge(tick: int) -> void:
+	_set_act("dodge", tick)
+	dodge_until = tick + B.DODGE_TICKS
+	lock_until = dodge_until + B.DODGE_RECOVER_TICKS
+	heavy_land_tick = -1
+	combo = 0
+
+
+func _set_act(a: String, tick: int) -> void:
+	act = a
+	act_tick = tick
+
+
+## 1 tick の動き(ヒットストップの間は呼ばない)。ticks_per_beat は 1 拍の tick の数(弱い殴りの絵を 1 拍見せる)。
+func move(tick: int, ticks_per_beat: float) -> void:
+	vx = 0.0
+	if act == "dodge":
+		if tick < dodge_until:
+			vx = -facing * B.DODGE_DIST * B.TICK_HZ / B.DODGE_TICKS
+		else:
+			_set_act("idle", tick)
+	if act == "heavy_wind" or act == "dodge":
+		_advance()
+		return
+	if tick <= lock_until:
+		return
+	if move_x != 0:
+		facing = move_x
+		vx = move_x * B.WALK_SPEED
+		if act != "walk":
+			_set_act("walk", tick)
+	elif act == "walk" or act == "heavy" or (act == "light" and tick - act_tick >= ticks_per_beat):
+		_set_act("idle", tick)
+	_advance()
+
+
+func _advance() -> void:
+	x = clampf(x + vx / B.TICK_HZ, B.STAGE_MIN_X, B.STAGE_MAX_X)

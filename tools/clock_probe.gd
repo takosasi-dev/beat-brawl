@@ -56,7 +56,7 @@ func _run() -> void:
 			d0 = d
 		lo = minf(lo, d - d0)
 		hi = maxf(hi, d - d0)
-		if wall >= B.DRIFT_SETTLE_MS:  # ui/main.gd と同じ見方(1 秒ごとの平均)
+		if wall >= B.DRIFT_SETTLE_MS:  # ui/calib_view.gd と同じ見方(1 秒ごとの平均)
 			if wn == 0:
 				wstart = wall
 			wsum += d
