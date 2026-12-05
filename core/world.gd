@@ -1,4 +1,4 @@
-# 1 面の全状態(§9.2): 殴る人・敵・拍の判定・乗り続けた数・ヒットストップ。ui は毎フレーム push_input → advance_to(曲の位置) を呼ぶ。
+# 1 面の全状態(§9.2): 殴る人・敵・拍の判定・乗り続けた数・フィーバー・被弾と体力・評価・ヒットストップ。ui は毎フレーム push_input → advance_to(曲の位置) を呼ぶ。
 # 時計は曲の位置(D-1): tick は曲の位置から求め、その tick より先へ進まない(INV-2)。1 回に回す step は MAX_STEPS_PER_FRAME まで(残りは次へ。§10)。
 # 入力は届いた曲の位置の tick で効かせる(フレームの切れ方で結果が変わらない)。同じ面・同じ入力の列なら snapshot は毎回同じ(INV-1)。
 extends RefCounted
@@ -9,6 +9,8 @@ const Beat := preload("res://core/beat.gd")
 const Brawler := preload("res://core/brawler.gd")
 const EnemyKinds := preload("res://core/enemy_kinds.gd")
 const Chart := preload("res://core/chart.gd")
+const Fever := preload("res://core/fever.gd")
+const Grade := preload("res://core/grade.gd")
 
 const PRESSES := ["light", "heavy", "dodge"]
 
@@ -16,13 +18,19 @@ var stage: Dictionary
 var bpm: float
 var song_offset_ms: int
 var beat: Beat  # 判定と乗り続けた数
-var rng: Rng  # Phase 1 では使わない。種は INV-1 の口として持つ
+var rng: Rng  # まだ使わない(敵は拍で決まった動きだけ)。種は INV-1 の口として持つ
 var tick := -1  # 最後に回した tick(0 = 最初の拍)
 var end_tick := 0  # 曲の終わり(bars × 4 拍目の頭)
 var hitstop_left := 0
 var brawler := Brawler.new()
 var enemies: Array = []  # EnemyKinds.Enemy、id の順
 var hurt_count := 0
+var fever := Fever.new()
+var judged := 0  # 判定した押しの数(評価の割合の分母)
+var perfect_count := 0
+var good_count := 0
+var result := {}  # 面の終わり・倒れた時の評価(stage_end・stage_fail と同じ中身)
+var _safe_until_bar := 0  # この小節までは被弾で体力が減らない(面の json の safe_until_bar。§1)
 var _target := -1  # 曲の位置から求めた tick(戻らない)
 var _ticks_per_beat := 0.0
 var _chain_ticks := 0
@@ -45,6 +53,7 @@ func _init(stage_doc: Dictionary, seed_value: int, judge_offset_ms: int = 0) -> 
 	_chain_ticks = int(B.LIGHT_CHAIN_BEATS * _ticks_per_beat)
 	_hit_ticks = int(B.ENEMY_HIT_MS * B.TICK_HZ / 1000.0)
 	_waves = Chart.waves_by_beat(stage)
+	_safe_until_bar = int(stage.get("safe_until_bar", 0))
 
 
 func state() -> String:
@@ -58,7 +67,7 @@ func events() -> Array:
 
 
 ## 入力 {move_x, light, heavy, dodge, song_ms}(§9.1)。light・heavy・dodge は「このフレームで押した」。move_x は次の入力まで続く。
-## jump は Phase 1 では使わない。
+## jump は使わない(跳ぶはまだ作っていない)。
 func push_input(input: Dictionary) -> void:
 	var e := input.duplicate()
 	e["tick"] = tick_of(int(input["song_ms"]))
@@ -82,12 +91,15 @@ func advance_to(song_ms: int) -> int:
 
 func step() -> void:
 	tick += 1
-	var b := Beat.beat_of_tick(tick, bpm)
-	if tick == Beat.tick_of_beat(b, bpm):
-		_on_beat(b)
+	var h := Beat.beat_of_tick(tick, bpm * 2.0)  # 半拍(偶数が拍の頭)
+	if tick == Beat.tick_of_beat(h, bpm * 2.0):
+		if h % 2 == 0:
+			_on_beat(floori(h / 2.0))
+		for e: EnemyKinds.Enemy in enemies:
+			EnemyKinds.on_half(e, h, _events)
 	if tick >= end_tick:
 		_state = "ended"
-		_events.append({"type": "stage_end", "grade": null})  # 評価は Phase 2
+		_finish("stage_end", true)
 		return
 	if hitstop_left > 0:  # 人と敵の動きを止める。入力は貯めたまま(共通 §4)。拍と敵の数え・殴りは曲の時計で進む
 		_enemy_hits()
@@ -105,16 +117,22 @@ func step() -> void:
 func _on_beat(b: int) -> void:
 	var bar := floori(b / 4.0) + 1
 	_events.append({"type": "beat", "index": b, "bar": bar})
+	if b % 4 == 0:
+		fever.on_bar(bar, _events)  # 入る・終わるは小節の頭(FR-9)
 	if _waves.has(b):
 		_events.append({"type": "wave", "bar": bar})
 		for en: Dictionary in _waves[b]:
-			enemies.append(EnemyKinds.make(_next_id, str(en["kind"]), float(en["x"])))
-			_next_id += 1
+			var made := EnemyKinds.spawn(_next_id, str(en["kind"]), float(en["x"]), b)
+			enemies.append_array(made)
+			_next_id += made.size()
+	var fast := enemies.any(func(e: EnemyKinds.Enemy) -> bool: return e.kind == "drummer" and e.state == "drum")
 	for e: EnemyKinds.Enemy in enemies:
-		EnemyKinds.on_beat(e, b, brawler.x, _events)
+		EnemyKinds.on_beat(e, b, brawler.x, fast, enemies)
 
 
-## 敵の殴りの当たり(§9.7): 殴る拍の頭から ENEMY_HIT_MS の間、前に届く所に居て無敵でなければ 1 回当たる。
+## 敵の殴りの当たり(§9.7): 殴る拍の頭から ENEMY_HIT_MS の間が窓。当たりは窓の終わりの tick で決める(決定 2026-12-05):
+## 窓の間に無敵でなく届く所に居た tick があり、かつ窓の間に一度も無敵でなければ 1 回当たる(一度でも避けていれば当たらない)。
+## 避けるは効いた tick(ヒットストップで待たされたら、待った後)から数える。
 func _enemy_hits() -> void:
 	for e: EnemyKinds.Enemy in enemies:
 		if e.attack_beat < 0 or e.attack_done or e.state == "down" or e.state == "knock":
@@ -122,14 +140,47 @@ func _enemy_hits() -> void:
 		var start := Beat.tick_of_beat(e.attack_beat, bpm)
 		if tick < start or tick >= start + _hit_ticks:
 			continue
-		var dx := (brawler.x - e.x) * e.facing
-		if dx < -B.LIGHT_BACK or dx > B.PUNCHER_REACH or brawler.invuln(tick):
-			continue
-		e.attack_done = true
-		hurt_count += 1
-		_events.append({"type": "hurt", "hp": brawler.hp, "by": e.id})  # 体力は Phase 1 では減らない(Phase 2)
-		if beat.break_streak():
-			_events.append({"type": "streak_break"})
+		if brawler.invuln(tick):
+			e.hit_dodged = true
+		elif EnemyKinds.reaches(e, brawler.x):
+			e.hit_seen = true
+		if tick == start + _hit_ticks - 1:
+			_resolve_attack(e)
+
+
+## 殴りの当たりを決める(窓の終わり。窓の途中で吹き飛ばした・倒した時は、その時まで見た分で決める)。
+func _resolve_attack(e: EnemyKinds.Enemy) -> void:
+	if e.attack_beat < 0 or e.attack_done or tick < Beat.tick_of_beat(e.attack_beat, bpm):
+		return
+	e.attack_done = true
+	if not e.hit_seen or e.hit_dodged:
+		return
+	if brawler.invuln(tick):  # 同じ tick に 2 体目が当てても、減るのは 1 回(被弾の無敵がもう効いている)
+		return
+	hurt_count += 1
+	var bar := floori(Beat.beat_of_tick(tick, bpm) / 4.0) + 1
+	var safe := bar <= _safe_until_bar
+	brawler.hurt(tick, not safe)
+	_events.append({"type": "hurt", "hp": brawler.hp, "by": e.id, "safe": safe})  # FR-10
+	_break_streak()
+	if brawler.hp <= 0 and _state == "playing":  # FR-11: 面の最初から(やり直しは ui)
+		_state = "failed"
+		_finish("stage_fail", false)
+
+
+func _break_streak() -> void:
+	fever.on_break()
+	if beat.break_streak():
+		_events.append({"type": "streak_break"})
+
+
+## 面の終わり(曲の終わり)と倒れた時の評価(§9.10)。
+func _finish(type: String, standing: bool) -> void:
+	var all_down := enemies.all(func(e: EnemyKinds.Enemy) -> bool: return e.state == "down")
+	result = {"type": type, "grade": Grade.of(perfect_count, good_count, judged, hurt_count, all_down, standing),
+		"perfect_rate": Grade.rate(perfect_count, judged), "good_rate": Grade.rate(perfect_count + good_count, judged),
+		"hurts": hurt_count, "all_down": all_down, "judged": judged}
+	_events.append(result.duplicate())
 
 
 func _take_inputs() -> void:
@@ -144,10 +195,16 @@ func _take_inputs() -> void:
 func _judge(action: String, song_ms: int) -> Dictionary:
 	var j := beat.judge(song_ms)
 	_events.append({"type": "judge", "action": action, "timing": j["timing"], "diff_ms": j["diff_ms"], "beat": j["index"]})
+	judged += 1
 	if j["timing"] != "miss":
+		perfect_count += 1 if j["timing"] == "perfect" else 0
+		good_count += 1 if j["timing"] == "good" else 0
 		_events.append({"type": "streak", "n": j["streak"]})
-	elif j["broke"]:
-		_events.append({"type": "streak_break"})
+		fever.on_streak()
+	else:
+		fever.on_break()
+		if j["broke"]:
+			_events.append({"type": "streak_break"})
 	return j
 
 
@@ -156,16 +213,26 @@ func _press(action: String, song_ms: int) -> void:
 	var timing: String = j["timing"]
 	match action:
 		"light":
+			var counter := brawler.take_counter()
 			var n := brawler.start_light(tick, _chain_ticks)
 			var target := _front_target(B.LIGHT_REACH)
 			if target != null:
-				_hit(target, timing, float(B.LIGHT_DAMAGE[n - 1]), "light", n == 3)
+				_hit(target, timing, float(B.LIGHT_DAMAGE[n - 1]), "light", n == 3, counter)
 		"heavy":
 			# 押した拍の次の拍の頭で当たる(FR-3)。押した拍 = 判定で一番近かった拍
+			var counter := brawler.take_counter()
 			brawler.start_heavy(tick, Beat.tick_of_beat(int(j["index"]) + 1, bpm), timing)
+			brawler.heavy_counter = counter
 		"dodge":
+			# 見切り避け(D-5・FR-4): 拍に乗った避けるで、その拍が届く所の敵の殴る拍(数えの 0)なら、次の技が COUNTER_MUL 倍
+			var counter := false
+			if timing != "miss":
+				for e: EnemyKinds.Enemy in enemies:
+					if e.attack_half == 2 * int(j["index"]) and EnemyKinds.reaches(e, brawler.x):
+						counter = true
 			brawler.start_dodge(tick)
-			_events.append({"type": "dodge", "timing": timing, "counter": false})  # 見切り避けは Phase 2
+			brawler.counter_ready = brawler.counter_ready or counter
+			_events.append({"type": "dodge", "timing": timing, "counter": counter})
 
 
 func _land_heavy() -> void:
@@ -175,11 +242,11 @@ func _land_heavy() -> void:
 	if timing == "miss":
 		var t := _front_target(B.HEAVY_REACH)
 		if t != null:
-			_hit(t, timing, B.HEAVY_DAMAGE, "heavy", true)
+			_hit(t, timing, B.HEAVY_DAMAGE, "heavy", true, brawler.heavy_counter)
 		return
 	for e: EnemyKinds.Enemy in enemies:  # 拍に乗っていれば周りの敵を全部(FR-3)
 		if e.state != "down" and absf(e.x - brawler.x) <= B.HEAVY_WIDE:
-			_hit(e, timing, B.HEAVY_DAMAGE, "heavy", true)
+			_hit(e, timing, B.HEAVY_DAMAGE, "heavy", true, brawler.heavy_counter)
 
 
 ## 前に届く、倒れていない敵のうち一番近い 1 体。無ければ null。
@@ -196,15 +263,31 @@ func _front_target(reach: float) -> EnemyKinds.Enemy:
 	return best
 
 
-func _hit(e: EnemyKinds.Enemy, timing: String, base: float, by: String, knock: bool) -> void:
-	var dmg: float = base * float(B.TIMING_MUL[timing])
+## 当てる。強さ = 技の重さ × 判定(外れ 0.5・良 1・ぴったり 1.5)× フィーバー × 見切り避けの次の技。
+func _hit(e: EnemyKinds.Enemy, timing: String, base: float, by: String, knock: bool, counter: bool = false) -> void:
+	var dmg: float = base * float(B.TIMING_MUL[timing]) * (B.FEVER_MUL if fever.active else 1.0) * (B.COUNTER_MUL if counter else 1.0)
+	var guarded := false
+	if e.kind == "guard" and e.guard_up:  # 前からの弱い殴りは効かない。強い殴りで構えが崩れる(§9.8)
+		if by == "heavy":
+			e.guard_up = false
+			e.broken_until = Beat.beat_of_tick(tick, bpm) + B.GUARD_BREAK_BEATS
+			knock = false  # 崩すだけで吹き飛ばさない(続けて殴れる)
+			_events.append({"type": "guard_break", "id": e.id})
+		elif (brawler.x - e.x) * e.facing >= 0.0:
+			guarded = true
+			dmg = 0.0
+			knock = false
 	e.hp = maxf(0.0, e.hp - dmg)
-	_events.append({"type": "hit", "target": e.id, "timing": timing, "damage": dmg, "by": by})
+	_events.append({"type": "hit", "target": e.id, "timing": timing, "damage": dmg, "by": by, "guarded": guarded, "counter": counter,
+		"fever": fever.active})
 	var stop: int = B.HITSTOP_TICKS[timing] + (B.HITSTOP_HEAVY_ADD if by == "heavy" and timing != "miss" else 0)
 	hitstop_left = maxi(hitstop_left, stop)
+	if e.hp <= 0.0 or (knock and e.kind != "dummy"):
+		_resolve_attack(e)  # 窓の途中で倒す・吹き飛ばすと、殴りはその時まで見た分で決まる(Phase 1 と同じ結果)
 	if e.hp <= 0.0:
 		e.state = "down"
 		e.count = 0
+		e.attack_half = -1
 		e.attack_beat = -1
 		_events.append({"type": "down", "id": e.id})
 	elif knock:
@@ -222,16 +305,19 @@ func snapshot() -> Dictionary:
 	var list: Array = []
 	for e: EnemyKinds.Enemy in enemies:
 		list.append({"id": e.id, "kind": e.kind, "pos": _xy(e.x), "hp": e.hp, "count": EnemyKinds.count_of(e), "state": e.state,
-			"facing": e.facing})
+			"facing": e.facing, "attack_half": e.attack_half, "guard": e.kind == "guard" and e.guard_up, "lead": e.lead})
 	return {
 		"tick": tick,
 		"state": _state,
 		"hitstop_left": hitstop_left,
 		"brawler": {"pos": _xy(brawler.x), "vel": [brawler.vx, 0.0], "facing": brawler.facing, "anim": brawler.act,
-			"anim_beat_phase": _anim_phase(pos), "hp": brawler.hp, "invuln": brawler.invuln(tick), "combo": brawler.combo},
+			"anim_beat_phase": _anim_phase(pos), "hp": brawler.hp, "invuln": brawler.invuln(tick), "combo": brawler.combo,
+			"counter": brawler.counter_ready},
 		"beat": {"index": floori(pos), "phase": pos - floori(pos), "bar": floori(pos / 4.0) + 1},
 		"streak": beat.streak,
-		"fever": {"active": false, "bars_left": 0},  # フィーバーは Phase 2
+		"fever": {"active": fever.active, "bars_left": fever.bars_left},
+		"hurts": hurt_count,
+		"result": result,
 		"enemies": list,
 	}
 

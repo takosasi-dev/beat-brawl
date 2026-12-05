@@ -44,7 +44,8 @@ static func _is_num(v: Variant) -> bool:
 	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
 
 
-## 検査(§9.4): 版・bpm が正・bars・offset_ms・曲の 2 層の名前・wave の bar が 1〜bars・敵の種類がある・敵の x が面の中。
+## 検査(§9.4): 版・bpm が正・bars・offset_ms・曲の 2 層の名前・safe_until_bar・wave の bar が 1〜bars・敵の種類がある・敵の x が面の中
+## (twin の 2 体目は x を面の左右で写すので、x が面の中なら 2 体目も面の中)。
 ## song_ms ≥ 0 なら、曲の長さ ÷ 1 小節の長さ と bars の差が 1 小節未満。
 static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
 	var errors: Array = []
@@ -72,6 +73,9 @@ static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
 		var got := (song_ms - int(offset)) / bar_ms
 		if absf(got - int(bars)) >= 1.0:
 			errors.append("bars %d が曲の長さ(%.2f 小節)と合わない" % [int(bars), got])
+	var safe: Variant = doc.get("safe_until_bar", 0)  # 任意: この小節までは被弾で体力が減らない(最初の面の §1)
+	if not _is_int(safe) or int(safe) < 0 or int(safe) > int(bars):
+		errors.append("safe_until_bar が 0〜%d の整数でない" % int(bars))
 	var waves: Variant = doc.get("waves")
 	if typeof(waves) != TYPE_ARRAY:
 		errors.append("waves が無い")

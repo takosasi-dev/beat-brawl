@@ -1,0 +1,9 @@
+{ "version": 1, "id": "check", "bpm": 120, "bars": 24, "offset_ms": 0,
+  "music": { "base": "base.wav", "fever": "fever.wav" },
+  "waves": [
+    { "bar": 1, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 3, "enemies": [ { "kind": "guard", "x": 450 }, { "kind": "rusher", "x": 1180 } ] },
+    { "bar": 7, "enemies": [ { "kind": "drummer", "x": 1180 }, { "kind": "twin", "x": 150 } ] },
+    { "bar": 13, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 18, "enemies": [ { "kind": "guard", "x": 1000 }, { "kind": "rusher", "x": 100 } ] }
+  ] }

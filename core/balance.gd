@@ -10,13 +10,16 @@ const FRAMES_PER_BEAT := 8  # 絵の 1 拍のコマ数(§9.9)。tools/art/render
 const PERFECT_MS := 40
 const GOOD_MS := 100
 const TIMING_MUL := {"miss": 0.5, "good": 1.0, "perfect": 1.5}  # OFFBEAT_MUL・ON_BEAT_MUL
-const COUNTER_MUL := 2.0  # 見切り避けの次の技(Phase 2)
-const FEVER_STREAK := 16  # Phase 2
-const FEVER_BARS := 8  # Phase 2
-const FEVER_MUL := 2.0  # Phase 2
+const COUNTER_MUL := 2.0  # 見切り避けの次の技(押した時に使い切る。空振りでも)
+const FEVER_STREAK := 16  # 入っていない間に拍に乗った数
+const FEVER_BARS := 8
+const FEVER_MUL := 2.0
 const HITSTOP_TICKS := {"miss": 0, "good": 2, "perfect": 4}  # 外れの 0 は §9.11 に無い(外れは手応えも弱く。D-3)
 const HITSTOP_HEAVY_ADD := 2
-const PLAYER_HP := 5  # Phase 1 では減らない(被弾の体力は Phase 2。§1 の最初の 16 小節は当たっても減らない)
+const PLAYER_HP := 5
+const HURT_INVULN_TICKS := 36  # 被弾の後の短い無敵(300 ms。§9.11 に無い)。1 拍(120 BPM で 60 tick)より短くし、twin の 2 体目の殴りを消さない
+const S_PERFECT_RATE := 0.6  # 評価(§9.10)
+const A_GOOD_RATE := 0.7
 
 # --- 面(§9.11 に無い)。1 画面の横 1 列。core の x は画面の px、床は ui が描く
 const STAGE_MIN_X := 80.0
@@ -40,7 +43,15 @@ const DODGE_RECOVER_TICKS := 6  # 下がり終えてから次の技まで
 
 # --- 敵(§9.8。§9.11 に無い)。ENEMY_HIT_MS は §9.11
 const ENEMY_HIT_MS := 120
-const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
+const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0, "rusher": 6.0, "guard": 8.0, "drummer": 6.0, "twin": 4.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
+# 数えの刻み(半拍の数)。普段は 1 拍ずつ 3・2・1(殴るまで 3 拍)。drummer が叩いている間に始めた数えは半拍ずつ(殴るまで 1.5 拍。§9.8「2 拍に縮む」の読み方)
+const COUNT_HALVES := 2
+const COUNT_HALVES_DRUM := 1
+const TELEGRAPH_MIN_HALVES := 3  # 数えの 3 から殴るまでの最短(半拍)。全部の攻撃でこれ以上(テストが見る)
+const RUSH_EVERY_BEATS := 8  # rusher は 2 小節に 1 回(§9.8)
+const RUSH_COUNT_AT := 4  # 出てから何拍目(周期の中)に数えを始めるか
+const RUSH_TICKS := 30  # 面の端から端まで横切る長さ(250 ms)
+const GUARD_BREAK_BEATS := 4  # 強い殴りで崩れた構えが戻るまで
 const PUNCHER_STEP := 110.0  # 1 拍で歩く距離
 const PUNCHER_STEP_TICKS := 24  # その距離を何 tick で歩くか(拍の頭から)
 const PUNCHER_RANGE := 100.0  # ここまで近づいたら数えを始める
@@ -77,6 +88,6 @@ const SFX_VOLUME_DB := -6.0
 const SFX_VOICES := 8
 const BOT_EARLY_MS := 25  # bot が避けるを敵の殴る拍より早く押す長さ
 
-const SMOKE_TIMEOUT_SECONDS := 90.0  # --smoke の打ち切り(16 小節 = 32 秒の曲を実時間で流す)
+const SMOKE_TIMEOUT_SECONDS := 150.0  # --smoke の打ち切り(面 check: 倒れるまで約 11 秒 + 24 小節 = 48 秒の曲を実時間で流す)
 const SMOKE_SECONDS := 1.0  # タイミング合わせの画面の --smoke(1 秒)
 const SMOKE_MIN_SONG_MS := 300

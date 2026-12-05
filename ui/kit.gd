@@ -29,6 +29,16 @@ const C_EYE_WHITE := Color(0.97, 0.97, 0.95)
 const C_COUNT := Color("#F2E14C")
 const C_ATTACK := Color("#FF5040")
 const C_TIMING := {"perfect": Color("#FFD23C"), "good": Color("#5CE0D0"), "miss": Color("#9A96A6")}
+const C_RUSHER := Color("#D9503A")
+const C_RUSHER_HORN := Color("#F4F1EA")
+const C_GUARD := Color("#4F7FBF")
+const C_SHIELD := Color("#C9D3E0")
+const C_DRUMMER := Color("#3FA66B")
+const C_DRUM := Color("#C8813E")
+const C_TWIN := [Color("#E07AB8"), Color("#B06AE0")]  # 1 体目・2 体目
+const C_FEVER := Color("#FF6FD8")
+const C_HP := Color("#E8443A")
+const C_HURT := Color(1.0, 0.45, 0.45)
 
 
 static func color(key: String) -> Color:

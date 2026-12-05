@@ -1,6 +1,6 @@
-# 自動で遊ぶ bot と、入力の記録(テストと --smoke が使う。遊びの決まりは持たない)。
-# bot は snapshot と曲の位置だけを見る: 近くの敵へ歩き、届けば拍の頭の直後(ぴったりの内)で弱い殴り(4 拍目ごとに強い殴り)、敵の数えが 1 なら次の拍の少し前で避ける。
-# record() は作り物の曲の位置(16・17・17 ms のフレーム)で 1 面を通し、[入力, ...](各入力に song_ms)を返す。仕様書 §2 の tests/bot の役目(exe の smoke でも使うので core に置く)。
+# 自動で遊ぶ bot と入力の記録(テストと --smoke が使う。遊びの決まりは持たない。仕様書 §2 の tests/bot の役目、exe の smoke でも使うので core に置く)。
+# snapshot と曲の位置だけを見る: 近くの敵へ歩き、拍の頭の直後に弱い殴り(4 拍目ごとと構えた guard には強い殴り)、次の拍に殴る敵が届くなら少し前に避ける。
+# record() は作り物の曲の位置(16・17・17 ms のフレーム)で 1 面を通し、[入力, ...](各入力に song_ms)を返す。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
@@ -30,9 +30,9 @@ func decide(snap: Dictionary, song_ms: int) -> Dictionary:
 	var me: Dictionary = snap["brawler"]
 	var me_x: float = me["pos"][0]
 	var next_beat: int = int(snap["beat"]["index"]) + 1
-	# 数えが 1 の敵(次の拍で殴る)が届く所に居れば、その拍の少し前で避ける
+	# 次の拍で殴る敵が届く所に居れば、その拍の少し前で避ける
 	for e: Dictionary in snap["enemies"]:
-		if e["count"] == 1 and absf(float(e["pos"][0]) - me_x) <= B.PUNCHER_REACH + 10.0:
+		if int(e["attack_half"]) == 2 * next_beat and _threat(e, me_x):
 			if next_beat > _last_beat and song_ms >= Beat.beat_ms(next_beat, bpm, offset_ms) - B.BOT_EARLY_MS:
 				inp["dodge"] = true
 				_last_beat = next_beat
@@ -53,11 +53,18 @@ func decide(snap: Dictionary, song_ms: int) -> Dictionary:
 	var k := floori(Beat.beat_pos(song_ms, bpm, offset_ms))
 	if k > _last_beat and k >= 0 and song_ms - Beat.beat_ms(k, bpm, offset_ms) < B.PERFECT_MS:  # 拍の頭の直後だけ押す
 		_last_beat = k
-		if heavy_every > 0 and k % heavy_every == heavy_every - 1:
+		if bool(target["guard"]) or (heavy_every > 0 and k % heavy_every == heavy_every - 1):
 			inp["heavy"] = true
 		else:
 			inp["light"] = true
 	return inp
+
+
+static func _threat(e: Dictionary, me_x: float) -> bool:
+	var dx := (me_x - float(e["pos"][0])) * int(e["facing"])
+	if e["kind"] == "rusher":
+		return dx >= -B.LIGHT_BACK - 10.0
+	return absf(dx) <= B.PUNCHER_REACH + 10.0
 
 
 ## 1 面を作り物の曲の位置で通す。{inputs, events, snapshot}(snapshot は終わった時の物)。

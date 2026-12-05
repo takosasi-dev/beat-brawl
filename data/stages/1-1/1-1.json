@@ -1,4 +1,4 @@
-{ "version": 1, "id": "1-1", "bpm": 120, "bars": 16, "offset_ms": 0,
+{ "version": 1, "id": "1-1", "bpm": 120, "bars": 16, "offset_ms": 0, "safe_until_bar": 8,
   "music": { "base": "base.wav", "fever": "fever.wav" },
   "waves": [
     { "bar": 1, "enemies": [ { "kind": "dummy", "x": 560 } ] },

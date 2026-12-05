@@ -9,7 +9,8 @@ var shake_scale := 1.0  # 0・0.5・1(B.SHAKE_LEVELS)
 var flash_on := true
 var flashes := {}  # 敵の id → 光り始めた ms
 var downs := {}  # 敵の id → 倒れた ms
-var sparks: Array = []  # 当たりの印 {id, timing, heavy, at}
+var sparks: Array = []  # 当たりの印 {id, timing, heavy, guarded, at}
+var counter_at := -100000  # 見切り避けをした ms(字を出す)
 var judge_text := {}  # {timing, at}。押した時の判定
 var bump_at := -100000  # 乗り続けた数が増えた ms
 var break_at := -100000  # 乗り続けた数が切れた ms
@@ -22,7 +23,7 @@ func on_event(e: Dictionary, now: int) -> void:
 		"hit":
 			_flash(int(e["target"]), now)
 			var heavy: bool = e["by"] == "heavy"
-			sparks.append({"id": int(e["target"]), "timing": e["timing"], "heavy": heavy, "at": now})
+			sparks.append({"id": int(e["target"]), "timing": e["timing"], "heavy": heavy, "guarded": bool(e.get("guarded", false)), "at": now})
 			_shake(float(B.SHAKE_HIT[e["timing"]]) + (B.SHAKE_HEAVY_ADD if heavy and e["timing"] != "miss" else 0.0), now)
 		"judge":
 			judge_text = {"timing": e["timing"], "at": now}
@@ -32,6 +33,9 @@ func on_event(e: Dictionary, now: int) -> void:
 			break_at = now
 		"hurt":
 			_shake(B.SHAKE_HURT, now)
+		"dodge":
+			if e["counter"]:
+				counter_at = now
 		"down":
 			downs[int(e["id"])] = now
 
@@ -73,7 +77,13 @@ func flash_ids(now: int) -> Array:
 func live_sparks(now: int) -> Array:
 	sparks = sparks.filter(func(s: Dictionary) -> bool: return now - int(s["at"]) < B.SPARK_MS)
 	return sparks.map(func(s: Dictionary) -> Dictionary: return {"id": s["id"], "timing": s["timing"], "heavy": s["heavy"],
-		"t": float(now - int(s["at"])) / B.SPARK_MS})
+		"guarded": s["guarded"], "t": float(now - int(s["at"])) / B.SPARK_MS})
+
+
+## 見切り避けの字の進み(0〜1)。出していなければ -1。
+func counter_t(now: int) -> float:
+	var t := float(now - counter_at) / B.JUDGE_TEXT_MS
+	return t if t >= 0.0 and t < 1.0 else -1.0
 
 
 ## 判定の字の進み(0〜1)。出していなければ -1。

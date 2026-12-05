@@ -75,13 +75,13 @@ def main() -> int:
         if code == 0:
             print(f"EXPORT_OK {EXE.name} {EXE.stat().st_size} バイト")
         return code
-    if cmd == "smoke":  # 窓も音も出さない(--headless)。仕様書 §9.12: 1 秒後に終了コード 0
+    if cmd == "smoke":  # 窓も音も出さない(--headless)。仕様書 §9.12。面 check を 2 回通すので約 70 秒
         if not EXE.exists():
             print("先に python tools/gd.py export")
             return 1
-        return _run([str(EXE), "--headless", "--", "--smoke", *rest], 120, need=b"SMOKE_OK")
+        return _run([str(EXE), "--headless", "--", "--smoke", *rest], 200, need=b"SMOKE_OK")
     if cmd == "devsmoke":
-        return godot(["--", "--smoke", *rest], timeout=120, need=b"SMOKE_OK")
+        return godot(["--", "--smoke", *rest], timeout=200, need=b"SMOKE_OK")
     if cmd == "art":
         out = ROOT / "art_out"
         code = _run([BLENDER, "--background", "--factory-startup", "--python", str(ROOT / "tools" / "art" / "render.py"),

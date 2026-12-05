@@ -192,21 +192,53 @@ func test_dodge_invuln_against_punch() -> bool:
 	evs = run(dodge, [press("dodge", int(Beat.beat_ms(p, 120, 0)) - 20)], 2400)
 	eq(of_type(evs, "hurt").size(), 0, "殴る拍で避ければ当たらない(FR-4)")
 	var d := of_type(evs, "dodge")
-	eq([d[0]["timing"], d[0]["counter"]], ["perfect", false], "避けるの判定(見切り避けは Phase 2)")
+	eq([d[0]["timing"], d[0]["counter"]], ["perfect", true], "避けるの判定。殴る拍の避けるは見切り避け(D-5)")
 	ok(dodge.brawler.x < B.PLAYER_START_X - B.DODGE_DIST + 1.0, "後ろへ下がった: %s" % dodge.brawler.x)
 	return true
 
 
 func test_dodge_timing_against_punch() -> bool:
-	# 殴る拍 p の頭から ENEMY_HIT_MS の間に当たる(§9.7)。今の決まり: 避けるが効くのは届いた tick から。
-	# 拍ちょうど(+0 ms)は同じ tick なので避けられる。+20 ms は窓の最初の tick で先に当たる(依頼者に確かめる所。報告に書いた)
+	# 殴る拍 p の頭から ENEMY_HIT_MS(120 ms = 14 tick)が窓。当たりは窓の終わりで決める(決定 2026-12-05):
+	# 窓の間に一度でも避けて(無敵で)いれば当たらない。+116 ms は窓の最後の tick(13)で避けられ、+117 ms は窓の後なので当たる
 	var st := stage_of([{"bar": 1, "enemies": [{"kind": "puncher", "x": 480}]}])
 	var p: int = of_type(run(World.new(st, 1), [], 2400), "enemy_attack")[0]["beat"]
-	var want := {-90: 0, -20: 0, 0: 0, 8: 0, 9: 1, 20: 1}  # 120 BPM の拍の頭は tick の頭。+8 ms までは同じ tick
+	var want := {-90: 0, -20: 0, 0: 0, 8: 0, 9: 0, 20: 0, 100: 0, 116: 0, 117: 1}
 	for d: int in want:
 		var w := World.new(st, 1)
 		var evs := run(w, [press("dodge", int(Beat.beat_ms(p, 120, 0)) + d)], 2400)
 		eq(of_type(evs, "hurt").size(), want[d], "殴る拍 %+d ms の避ける" % d)
+	return true
+
+
+func test_dodge_early_edge_at_wall() -> bool:
+	# 壁際(下がれない)で、無敵の長さだけで窓に届くかを見る。無敵 24 tick: −191 ms(tick −23)は窓の最初の tick まで無敵、−192 ms(tick −24)は届かない
+	var st := stage_of([{"bar": 1, "enemies": [{"kind": "puncher", "x": 400}]}])
+	var want := {-191: 0, -192: 1}
+	var p: int = of_type(run(World.new(st, 1), [], 2400), "enemy_attack")[0]["beat"]
+	for d: int in want:
+		var w := World.new(st, 1)
+		run(w, [], 10)  # 拍 0 で数えを始めた後に、人を壁際へ、敵をその右へ置く
+		w.brawler.x = B.STAGE_MIN_X
+		w.enemies[0].x = B.STAGE_MIN_X + 60.0
+		w.enemies[0].facing = -1
+		var evs := run(w, [press("dodge", int(Beat.beat_ms(p, 120, 0)) + d)], 2400)
+		eq(of_type(evs, "hurt").size(), want[d], "壁際で殴る拍 %+d ms の避ける" % d)
+	return true
+
+
+func test_knock_mid_window_keeps_phase1_result() -> bool:
+	# 窓の途中で吹き飛ばしても、それまで届く所に居たなら当たる(Phase 1 は窓の最初の tick で当たっていた)。窓の前に吹き飛ばせば当たらない
+	var st := stage_of([{"bar": 1, "enemies": [{"kind": "puncher", "x": 480}]}])
+	var p: int = of_type(run(World.new(st, 1), [], 2400), "enemy_attack")[0]["beat"]
+	var pm := int(Beat.beat_ms(p, 120, 0))
+	var want := {42: 1, -20: 0}  # 3 回目の弱い殴りを押す位置(殴る拍から)
+	for d: int in want:
+		var w := World.new(st, 1)
+		run(w, [], 10)
+		w.enemies[0].hp = 100.0
+		var evs := run(w, [press("light", pm - 1000), press("light", pm - 500), press("light", pm + d)], 2400)
+		ok(of_type(evs, "hit").size() == 3, "3 回当たった(%+d)" % d)
+		eq(of_type(evs, "hurt").size(), want[d], "殴る拍 %+d ms で吹き飛ばした時の被弾" % d)
 	return true
 
 
@@ -225,20 +257,23 @@ func test_inv4_counts_before_attack() -> bool:
 	return true
 
 
-## 敵の殴り(enemy_attack の拍 p)の前に、同じ敵の数え 3・2・1 が拍 p−3・p−2・p−1 に出ているか。外れた物の説明を返す。
-static func check_counts(evs: Array) -> Array:
+## 敵の殴り(enemy_attack の半拍 a)の前に、同じ敵の数え 3・2・1 が半拍 a−3s・a−2s・a−s に出ているか(s は刻み)。外れた物の説明を返す。
+## 殴りは拍の頭(a が偶数)。strict なら s は普段の刻み(1 拍)だけ、そうでなければ drummer の縮めた刻みも通す。
+static func check_counts(evs: Array, strict: bool = true) -> Array:
 	var bad: Array = []
-	var counts := {}  # id → [[拍, n], ...]
+	var counts := {}  # id → [[半拍, n], ...]
+	var steps := [B.COUNT_HALVES] if strict else [B.COUNT_HALVES, B.COUNT_HALVES_DRUM]
 	for e: Dictionary in evs:
 		if e["type"] == "enemy_count":
 			if not counts.has(e["id"]):
 				counts[e["id"]] = []
-			counts[e["id"]].append([e["beat"], e["n"]])
+			counts[e["id"]].append([e["half"], e["n"]])
 		elif e["type"] == "enemy_attack":
 			var c: Array = counts.get(e["id"], [])
-			var p: int = e["beat"]
-			if c.size() < 3 or c.slice(-3) != [[p - 3, 3], [p - 2, 2], [p - 1, 1]]:
-				bad.append("敵 %d の拍 %d の殴りの前: %s" % [e["id"], p, c.slice(-3)])
+			var a: int = e["half"]
+			var s: int = a - int(c[-1][0]) if not c.is_empty() else 0
+			if a % 2 != 0 or a != 2 * int(e["beat"]) or not s in steps or c.slice(-3) != [[a - 3 * s, 3], [a - 2 * s, 2], [a - s, 1]]:
+				bad.append("敵 %d の半拍 %d の殴りの前: %s" % [e["id"], a, c.slice(-3)])
 	return bad
 
 
@@ -258,7 +293,9 @@ func test_stage_ends_with_song() -> bool:
 	var w := World.new(stage_of([], 2), 1)
 	var evs := run(w, [], 5000)
 	eq(w.state(), "ended", "曲の終わりで面が終わる(D-9)")
-	eq(of_type(evs, "stage_end"), [{"type": "stage_end", "grade": null}], "評価は Phase 2")
+	var end := of_type(evs, "stage_end")
+	eq(end.size(), 1, "面の終わりは 1 回")
+	eq([end[0]["grade"], end[0]["judged"]], ["B", 0], "押さずに立っていたので B(§9.10)")
 	eq(w.tick, Beat.tick_of_beat(8, 120), "終わりの tick")
 	return true
 
@@ -313,8 +350,11 @@ func test_ac7_all_stages_counts() -> bool:
 	for id: String in Chart.list_ids():
 		var st: Dictionary = Chart.load_stage(id)["stage"]
 		var rec := Bot.record(st)
-		eq(check_counts(rec["events"]), [], "%s の数え(AC-7)" % id)
-		# 避けない時も(敵がより多く殴る)
+		# drummer の居る面は、縮んだ数え(半拍ずつの 3・2・1)も通す
+		var strict: bool = not st["waves"].any(func(w: Dictionary) -> bool: return w["enemies"].any(
+			func(en: Dictionary) -> bool: return en["kind"] == "drummer"))
+		eq(check_counts(rec["events"], strict), [], "%s の数え(AC-7)" % id)
+		# 避けない時も(敵がより多く殴る。体力 0 で倒れた所まで)
 		var idle: Array = rec["inputs"].map(func(i: Dictionary) -> Dictionary: return Bot.idle_input(i["song_ms"]))
-		eq(check_counts(Bot.replay(st, idle)["events"]), [], "%s の数え(殴らない時)" % id)
+		eq(check_counts(Bot.replay(st, idle)["events"], strict), [], "%s の数え(殴らない時)" % id)
 	return true

@@ -108,3 +108,16 @@ func test_scene_scripts_load() -> bool:
 		var script := load(p) as Script
 		ok(script != null and script.can_instantiate(), "%s を読める(構文エラーが無い)" % p)
 	return true
+
+
+func test_stage_from_args_and_phase2_fx() -> bool:
+	eq(Main.stage_from_args([]), "1-1", "既定は 1-1")
+	eq(Main.stage_from_args(["--stage=check"]), "check", "--stage=")
+	var fx := Fx.new()
+	fx.on_event({"type": "hit", "target": 1, "timing": "perfect", "damage": 0.0, "by": "light", "guarded": true, "counter": false}, 100)
+	eq(fx.live_sparks(120)[0]["guarded"], true, "構えに止められた印")
+	eq(fx.counter_t(100), -1.0, "見切りの字はまだ")
+	fx.on_event({"type": "dodge", "timing": "perfect", "counter": true}, 200)
+	ok(fx.counter_t(220) >= 0.0, "見切りの字が出る")
+	eq(fx.counter_t(200 + B.JUDGE_TEXT_MS), -1.0, "消える")
+	return true

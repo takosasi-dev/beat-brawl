@@ -1,6 +1,6 @@
 # このプロジェクトで使う Godot の API 名が、この版の ClassDB に実在するかを確かめて印字する(仕様書 §0「推測で書かない」)。
 # 実行: python tools/gd.py run res://tools/api_probe.gd   全部あれば API_OK、無ければ MISSING の行と終了コード 1。
-# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。曲の位置と 2 層の再生、Phase 1 の画面・入力・効果音の名前を足した。
+# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。曲の位置と 2 層の再生、Phase 1 の画面・入力・効果音、Phase 2 の Array の名前を足した。
 extends SceneTree
 
 const CLASSES := ["AudioStreamSynchronized", "AudioStreamWAV", "AudioStreamPlayer"]
@@ -68,6 +68,10 @@ func _initialize() -> void:
 			if not ClassDB.class_has_signal(cls, s):
 				print("MISSING signal %s.%s" % [cls, s])
 				missing += 1
+	# Phase 2: Array の all・any(組み込みの型の関数は ClassDB に無いので、呼んで確かめる)
+	if not ([1, 2].all(func(v: int) -> bool: return v > 0) and [1, 2].any(func(v: int) -> bool: return v == 2)):
+		print("MISSING Array.all / Array.any")
+		missing += 1
 	if ThemeDB.fallback_font == null:
 		print("MISSING ThemeDB.fallback_font")
 		missing += 1
