@@ -99,6 +99,10 @@ func _initialize() -> void:
 	if not ([1, 2].all(func(v: int) -> bool: return v > 0) and [1, 2].any(func(v: int) -> bool: return v == 2)):
 		print("MISSING Array.all / Array.any")
 		missing += 1
+	# Phase 4: 曲の WAV を読むテスト(PackedByteArray.decode_s16。組み込みの型なので呼んで確かめる)
+	if PackedByteArray([0x00, 0x80]).decode_s16(0) != -32768:
+		print("MISSING PackedByteArray.decode_s16")
+		missing += 1
 	if ThemeDB.fallback_font == null:
 		print("MISSING ThemeDB.fallback_font")
 		missing += 1

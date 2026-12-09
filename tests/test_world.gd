@@ -257,11 +257,11 @@ func test_inv4_counts_before_attack() -> bool:
 	return true
 
 
-## 面に縮んだ数え(半拍ずつの 3・2・1)が出ないか: drummer が居らず、ボスの速い拳の型も無い。真なら check_counts は 1 拍ずつだけを通す。
+## 面に縮んだ数え(半拍ずつの 3・2・1)が出ないか: drummer が居らず、ボスの速い拳・太鼓の型も無い。真なら check_counts は 1 拍ずつだけを通す。
 static func strict_counts(st: Dictionary) -> bool:
 	var drum: bool = st["waves"].any(func(w: Dictionary) -> bool: return w["enemies"].any(
 		func(en: Dictionary) -> bool: return en["kind"] == "drummer"))
-	var fast: bool = st.get("boss_phases", []).any(func(p: Dictionary) -> bool: return p["phase"] == "fast")
+	var fast: bool = st.get("boss_phases", []).any(func(p: Dictionary) -> bool: return p["phase"] in ["fast", "drum"])
 	return not (drum or fast)
 
 

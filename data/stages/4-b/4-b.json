@@ -1,0 +1,29 @@
+{ "version": 1, "id": "4-b", "bpm": 146, "bars": 104, "offset_ms": 0,
+  "music": { "base": "base.wav", "fever": "fever.wav" },
+  "song": { "seed": 4901, "root": 40, "mode": "minor", "prog_a": [1, 6, 3, 7], "prog_b": [4, 5, 6, 7],
+    "bass": "octave", "chords": "stab", "lead": "saw", "arp": "bell", "drums": "drive" },
+  "boss_phases": [
+    { "bar": 9, "phase": "fist" },
+    { "bar": 17, "phase": "guard" },
+    { "bar": 25, "phase": "charge" },
+    { "bar": 33, "phase": "drum" },
+    { "bar": 41, "phase": "slam" },
+    { "bar": 49, "phase": "fast" },
+    { "bar": 57, "phase": "fist" },
+    { "bar": 65, "phase": "guard" },
+    { "bar": 73, "phase": "charge" },
+    { "bar": 81, "phase": "drum" },
+    { "bar": 89, "phase": "slam" },
+    { "bar": 97, "phase": "fast" }
+  ],
+  "waves": [
+    { "bar": 1, "enemies": [ { "kind": "puncher", "x": 1150 }, { "kind": "puncher", "x": 120 } ] },
+    { "bar": 5, "enemies": [ { "kind": "guard", "x": 900 } ] },
+    { "bar": 9, "enemies": [ { "kind": "boss_4", "x": 1100 } ] },
+    { "bar": 33, "enemies": [ { "kind": "twin", "x": 150 } ] },
+    { "bar": 37, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 640 } ] },
+    { "bar": 49, "enemies": [ { "kind": "rusher", "x": 100 } ] },
+    { "bar": 65, "enemies": [ { "kind": "puncher", "x": 120 } ] },
+    { "bar": 81, "enemies": [ { "kind": "twin", "x": 150 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 93, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 } ] }
+  ] }

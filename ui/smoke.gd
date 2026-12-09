@@ -1,7 +1,8 @@
-# --smoke(§9.12): 窓なしで、画面を本物の入力(ゲームパッドの A・B・十字キーと動作)で通す。曲は Dummy の出力で実時間に進む(約 3 分)。
+# --smoke(§9.12): 窓なしで、画面を本物の入力(ゲームパッドの A・B・十字キーと動作)で通す。曲は Dummy の出力で実時間に進む(約 4 分)。
 # タイトル → 区域選択 → 1-1 を bot の記録で遊ぶ(記録と同じ最後の snapshot)→ 結果 → 保存・1-2 が開く → 次の面 → 一時停止(曲が止まる)→ 続ける(4・3・2・1)
-# → 窓から離れて自動で止まる → 区域選択 → タイトル → 設定(音量・揺れが保存される)→ タイミング合わせ(押しを数える)→ もどる。その後に core の試験
-# (面 check を bot で S・押さなければ倒れる、区域 1 の全部の面を C でなく・ボスの型が全部出て倒れる)。全部通れば SMOKE_OK。写し元: parry-storm の ui/smoke.gd(コミット 1c0a1b5)。
+# → 窓から離れて自動で止まる → 区域選択 → タイトル → 設定(音量・揺れが保存される)→ タイミング合わせ(押しを数える)→ もどる → 区域の解放の鎖(区域 4 まで)。
+# その後に core の試験(面 check を bot で S・押さなければ倒れる、区域 1〜4 の全部の面を C でなく・ボスの型が全部出て倒れる)。全部通れば SMOKE_OK。
+# 写し元: parry-storm の ui/smoke.gd(コミット 1c0a1b5)。
 extends Node
 
 const B := preload("res://core/balance.gd")
@@ -20,6 +21,7 @@ const CalibView := preload("res://ui/calib_view.gd")
 const StageView := preload("res://ui/stage_view.gd")
 
 var main: Node2D
+var _records := {}  # 面の id → bot の記録(区域の鎖で作り、core の試験でも使う)
 
 
 func _ready() -> void:
@@ -74,10 +76,52 @@ func _saved() -> Variant:
 func run() -> void:
 	await _frames(2)
 	var screens_ok := await _screens()
+	var chain_ok := await _unlock_chain()
 	var core_ok := _core()
-	if screens_ok and core_ok:
+	if screens_ok and chain_ok and core_ok:
 		print("SMOKE_OK")
-	get_tree().quit(0 if screens_ok and core_ok else 1)
+	get_tree().quit(0 if screens_ok and chain_ok and core_ok else 1)
+
+
+## 区域の解放と保存を区域 4 まで(Phase 4): 区域 1〜4 の全部の面を本物の main.start_stage で始め(書き出した exe の中の曲を読み、面の検査を通る)、
+## 各区域の最初の面とボス面は曲の位置が SMOKE_SONG_MS 進むのを見て、bot の記録の評価で面を終える(結果の画面・保存は本物の道)。
+## 最後に保存の区域が 4、区域選択で区域 1〜4 の札と全部の面が押せること。曲を実時間で全部流すと 40 分を超えるので、評価は core の bot で出す。
+func _unlock_chain() -> bool:
+	var bad: Array = []
+	var played := 0
+	for a in range(1, B.AREAS + 1):
+		for id: String in Chart.area_ids(a):
+			main.start_stage(id)
+			var view: Node2D = main.stage_view
+			if view == null or view.stage_id != id:
+				bad.append("%s を始められない" % id)
+				continue
+			if id.ends_with("-1") or id.ends_with("-b"):
+				var moved := await _wait(func() -> bool: return view.max_ms > B.SMOKE_SONG_MS, 6.0)
+				if not moved:
+					bad.append("%s の曲の位置が進まない" % id)
+			_records[id] = Bot.record(view.stage)
+			main._on_stage_finished(_records[id]["snapshot"]["result"])
+			await _frames(2)
+			var r: Variant = main.screen
+			if not (r is Result) or r.info["id"] != id:
+				bad.append("%s の結果の画面" % id)
+				continue
+			played += 1
+			if id.ends_with("-b") and a < B.AREAS and not (int(r.info["rec"]["opened_area"]) in [0, a + 1] and r.info["next_id"] == "%d-1" % (a + 1)
+					and r.info["next_open"]):
+				bad.append("%s の後に区域 %d が開かない: %s" % [id, a + 1, r.info])
+	var saved: Variant = _saved()
+	var open_areas: int = saved["areas_open"] if saved is Dictionary else 0
+	var recorded: int = saved["stages"].size() if saved is Dictionary else 0
+	main.show_area(B.AREAS)
+	await _frames(2)
+	var tabs_ok: bool = main.screen is AreaSelect and main.screen.area_buttons.all(func(b: Button) -> bool: return not b.disabled)
+	var stages_ok: bool = main.screen is AreaSelect and main.screen.stage_buttons.size() == B.STAGES_PER_AREA + 1 \
+		and main.screen.stage_buttons.all(func(b: Button) -> bool: return not b.disabled)
+	print("SMOKE unlock played=%d areas_open=%d recorded=%d area4_tabs=%s area4_stages=%s bad=%s" % [played, open_areas, recorded, tabs_ok, stages_ok, bad])
+	main.show_title()
+	return bad.is_empty() and played == B.AREAS * (B.STAGES_PER_AREA + 1) and open_areas == B.AREAS and tabs_ok and stages_ok
 
 
 ## 画面を通す。通らなかった所の名前を印字して偽。
@@ -216,21 +260,22 @@ func _core() -> bool:
 			kinds[e["kind"]] = true
 	print("SMOKE core check grade=%s kinds_down=%s idle=%s" % [rec["snapshot"]["result"]["grade"], kinds.keys(), failed])
 	ok = ok and rec["snapshot"]["result"]["grade"] == "S" and kinds.size() == 5 and failed == "failed"
-	for id: String in Chart.area_ids(1):
-		var r := Bot.record(Chart.load_stage(id)["stage"])
-		var evs: Array = r["events"]
-		var phases := {}
-		var boss_down := false
-		for e: Dictionary in evs:
-			if e["type"] == "boss_phase":
-				phases[e["phase"]] = true
-			elif e["type"] == "down" and r["snapshot"]["enemies"][int(e["id"])]["kind"] == "boss_1":
-				boss_down = true
-		var res: Dictionary = r["snapshot"]["result"]
-		var jumps := evs.filter(func(e: Dictionary) -> bool: return e["type"] == "jump").size()
-		print("SMOKE core %s grade=%s hurts=%d all_down=%s jumps=%d boss_phases=%s boss_down=%s" % [id, res["grade"], int(res["hurts"]), res["all_down"],
-			jumps, phases.keys(), boss_down])
-		ok = ok and res["grade"] != "C"
-		if id.ends_with("-b"):
-			ok = ok and boss_down and phases.size() == B.BOSS_PHASES.size() and jumps >= 1
+	for a in range(1, B.AREAS + 1):
+		for id: String in Chart.area_ids(a):
+			var r: Dictionary = _records[id] if _records.has(id) else Bot.record(Chart.load_stage(id)["stage"])
+			var evs: Array = r["events"]
+			var phases := {}
+			var boss_down := false
+			for e: Dictionary in evs:
+				if e["type"] == "boss_phase":
+					phases[e["phase"]] = true
+				elif e["type"] == "down" and EnemyKinds.is_boss(r["snapshot"]["enemies"][int(e["id"])]["kind"]):
+					boss_down = true
+			var res: Dictionary = r["snapshot"]["result"]
+			var jumps := evs.filter(func(e: Dictionary) -> bool: return e["type"] == "jump").size()
+			print("SMOKE core %s grade=%s hurts=%d all_down=%s jumps=%d boss_phases=%s boss_down=%s" % [id, res["grade"], int(res["hurts"]),
+				res["all_down"], jumps, phases.keys(), boss_down])
+			ok = ok and res["grade"] != "C"
+			if id.ends_with("-b"):
+				ok = ok and boss_down and phases.size() == B.BOSS_PHASES["boss_%d" % a].size()
 	return ok

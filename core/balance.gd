@@ -50,7 +50,8 @@ const JUMP_CLEAR := 40.0  # この高さ以上に居れば、床を払う殴り(
 
 # --- 敵(§9.8。§9.11 に無い)。ENEMY_HIT_MS は §9.11
 const ENEMY_HIT_MS := 120
-const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0, "rusher": 6.0, "guard": 8.0, "drummer": 6.0, "twin": 4.0, "boss_1": 300.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
+const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0, "rusher": 6.0, "guard": 8.0, "drummer": 6.0, "twin": 4.0, "boss_1": 300.0,
+	"boss_2": 320.0, "boss_3": 340.0, "boss_4": 400.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
 # 数えの刻み(半拍の数)。普段は 1 拍ずつ 3・2・1(殴るまで 3 拍)。drummer が叩いている間に始めた数えは半拍ずつ(殴るまで 1.5 拍。§9.8「2 拍に縮む」の読み方。
 # INV-4 の 3・2・1 を保って刻みを半拍にする形で決定 2026-12-05)
 const COUNT_HALVES := 2
@@ -64,10 +65,20 @@ const PUNCHER_STEP := 110.0  # 1 拍で歩く距離
 const PUNCHER_STEP_TICKS := 24  # その距離を何 tick で歩くか(拍の頭から)
 const PUNCHER_RANGE := 100.0  # ここまで近づいたら数えを始める
 const PUNCHER_REACH := 140.0  # 殴りの届く距離(前へ)
-# ボス 1「石拳」(Phase 3。§9.8 の boss_1、形と攻撃は担当のおすすめの案。型の切り替えの小節は面の json の boss_phases)
-const BOSS_PHASES := ["fist", "slam", "fast"]  # 拳(近づいて殴る)・地鳴らし(床ぜんぶ。跳ぶか避ける)・速い拳(半拍の数えで殴る)
+# ボス(§9.8 の boss_1〜4、形と攻撃は担当のおすすめの案。型の切り替えの小節は面の json の boss_phases)。ボスごとに使う型
+const BOSSES := ["boss_1", "boss_2", "boss_3", "boss_4"]
+# 型の全部: 拳(近づいて殴る)・地鳴らし(床ぜんぶ。跳ぶか避ける)・速い拳(半拍の数えで殴る)・
+# 構え(前からの弱い殴りを受けず拳で殴る。強い殴りで崩れる)・突進(面の端まで横切る。跳ぶか避ける)・太鼓(殴らず、ほかの敵の数えを縮める)
+const BOSS_FORMS := ["fist", "slam", "fast", "guard", "charge", "drum"]
+const BOSS_PHASES := {  # ボスごとに使う型(Phase 4 の案。区域 1 石拳・2 鉄盾・3 大太鼓・4 拍王)
+	"boss_1": ["fist", "slam", "fast"],
+	"boss_2": ["guard", "charge", "fast"],
+	"boss_3": ["drum", "slam", "charge"],
+	"boss_4": ["fist", "guard", "charge", "drum", "slam", "fast"],
+}
 const BOSS_FIST_REACH := 170.0  # 拳の届く距離(前へ)
 const BOSS_SLAM_EVERY_BEATS := 4  # 地鳴らしの型: 型に入った拍から、この拍ごとに数えを始める(3 拍の数え + 床を払う)
+const BOSS_CHARGE_EVERY_BEATS := 8  # 突進の型: 型に入った拍から、この拍ごとに数えを始める(3 拍の数え + 端まで横切る)
 const KNOCK_SPEED := 900.0  # 吹き飛ばしの初めの速さ(px/秒)
 const KNOCK_DECEL := 3600.0  # 吹き飛ばしの減り(px/秒²)
 
@@ -113,6 +124,7 @@ const SFX_VOICES := 8
 const BOT_EARLY_MS := 25  # bot が避けるを敵の殴る拍より早く押す長さ
 const BOT_JUMP_EARLY_MS := 150  # bot が地鳴らしの拍より早く跳ぶ長さ
 
-const SMOKE_TIMEOUT_SECONDS := 360.0  # --smoke の打ち切り(1-1 の 152 秒の曲を実時間で流し、ほかの画面も通す)
+const SMOKE_TIMEOUT_SECONDS := 480.0  # --smoke の打ち切り(1-1 の 152 秒の曲を実時間で流し、ほかの画面と区域の解放の鎖も通す)
 const SMOKE_STAGE_SECONDS := 220.0  # smoke で 1-1 が結果の画面になるまで待つ上限
 const SMOKE_CALIB_SECONDS := 3.0  # smoke でタイミング合わせの画面で押し続ける長さ
+const SMOKE_SONG_MS := 1500  # 区域の解放の鎖で、各区域の最初の面とボス面の曲の位置がここまで進むのを見る

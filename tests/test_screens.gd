@@ -94,10 +94,10 @@ func test_boss_clear_opens_area_2() -> bool:
 	if m.screen is Result:
 		eq(m.screen.info["rec"]["opened_area"], 2, "区域 2 が開いた")
 		m.screen.enable()
-		eq(m.screen.first.text, S.RETRY, "ボスの後に次の面は無い")
+		eq([m.screen.first.text, m.screen.info["next_id"]], [S.NEXT, "2-1"], "ボスの後の次の面は区域 2 の最初")
 	eq(m.save.areas_open(), 2, "保存の区域")
 	m.show_area(1)
-	ok(m.screen.area_buttons[1].disabled and m.screen.area_buttons[1].text == S.AREA_NONE % 2, "区域 2 は開いたが面がまだ無い")
+	ok(not m.screen.area_buttons[1].disabled and m.screen.area_buttons[1].text == S.AREA_TAB % 2, "区域 2 の札を押せる")
 	_done(m)
 	return true
 

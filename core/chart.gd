@@ -97,6 +97,7 @@ static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
 		return errors
 	var last := int(bars) - B.LAST_WAVE_MARGIN_BARS  # 最後の波の後に倒す時間を残す
 	var boss_bar := 0
+	var boss := ""
 	for w: Variant in waves:
 		if typeof(w) != TYPE_DICTIONARY or not _is_int(w.get("bar")) or typeof(w.get("enemies")) != TYPE_ARRAY:
 			errors.append("wave の形が違う: %s" % [w])
@@ -109,17 +110,22 @@ static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
 				errors.append("知らない敵: %s" % [en])
 			elif not _is_num(en.get("x")) or float(en["x"]) < B.STAGE_MIN_X or float(en["x"]) > B.STAGE_MAX_X:
 				errors.append("敵の x が面の外: %s" % [en])
-			elif en["kind"] == "boss_1" and boss_bar == 0:
-				boss_bar = bar
-	# ボスの型の切り替え(任意。ボスが居れば要る): [{bar, phase}]。最初の切り替えはボスが出る小節以前
+			elif EnemyKinds.is_boss(en["kind"]):
+				if boss_bar == 0:
+					boss_bar = bar
+					boss = en["kind"]
+				elif en["kind"] != boss:
+					errors.append("1 つの面にボスは 1 種類: %s と %s" % [boss, en["kind"]])
+	# ボスの型の切り替え(任意。ボスが居れば要る): [{bar, phase}]。最初の切り替えはボスが出る小節以前。型はそのボスの型(B.BOSS_PHASES)
 	var phases: Variant = doc.get("boss_phases", [])
 	if typeof(phases) != TYPE_ARRAY:
 		errors.append("boss_phases が配列でない")
 		return errors
+	var allowed: Array = B.BOSS_PHASES[boss] if boss != "" else B.BOSS_FORMS
 	var first := 1000000
 	for p: Variant in phases:
 		if typeof(p) != TYPE_DICTIONARY or not _is_int(p.get("bar")) or int(p["bar"]) < 1 or int(p["bar"]) > int(bars) \
-				or not str(p.get("phase")) in B.BOSS_PHASES:
+				or not str(p.get("phase")) in allowed:
 			errors.append("boss_phases の形が違う: %s" % [p])
 		else:
 			first = mini(first, int(p["bar"]))

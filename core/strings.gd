@@ -22,7 +22,10 @@ const AREA_TITLE := "区域を選ぶ"
 const AREA_TAB := "区域 %d"
 const AREA_LOCKED := "区域 %d(前の区域のボスを %s 以上で開く)"
 const AREA_NONE := "区域 %d(まだ無い)"
-const STAGE_NAMES := {"1-1": "はじまりの路地", "1-2": "高架下", "1-3": "市場の太鼓", "1-b": "石拳の門"}
+const STAGE_NAMES := {"1-1": "はじまりの路地", "1-2": "高架下", "1-3": "市場の太鼓", "1-b": "石拳の門",
+	"2-1": "夕暮れの埠頭", "2-2": "倉庫街", "2-3": "クレーンの下", "2-b": "鉄盾の桟橋",
+	"3-1": "提灯通り", "3-2": "屋台の列", "3-3": "櫓の下", "3-b": "大太鼓の境内",
+	"4-1": "非常階段", "4-2": "給水塔", "4-3": "嵐の屋上", "4-b": "拍王の塔"}
 const BOSS_TAG := "ボス"
 const STAGE_ROW := "%s  %s%s   %s"
 const NOT_PLAYED := "まだ遊んでいない"
@@ -52,8 +55,8 @@ const GRADE := "評価 %s"
 const RESULT_LINE := "ぴったり %d%%   良以上 %d%%   被弾 %d   倒し残し %s"
 const YES := "なし"
 const NO := "あり"
-const BOSS_NAMES := {"boss_1": "石拳"}
-const BOSS_PHASE_NAMES := {"fist": "拳", "slam": "地鳴らし", "fast": "速い拳"}
+const BOSS_NAMES := {"boss_1": "石拳", "boss_2": "鉄盾", "boss_3": "大太鼓", "boss_4": "拍王"}
+const BOSS_PHASE_NAMES := {"fist": "拳", "slam": "地鳴らし", "fast": "速い拳", "guard": "構え", "charge": "突進", "drum": "太鼓"}
 const BOSS_HUD := "%s  型 %s"
 const COUNT_IN := "%d"
 

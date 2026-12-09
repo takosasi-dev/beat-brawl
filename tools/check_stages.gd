@@ -5,6 +5,7 @@ extends SceneTree
 
 const Chart := preload("res://core/chart.gd")
 const Bot := preload("res://core/bot.gd")
+const EnemyKinds := preload("res://core/enemy_kinds.gd")
 const TW := preload("res://tests/test_world.gd")
 const TS := preload("res://tests/test_stage.gd")
 
@@ -31,7 +32,7 @@ func _initialize() -> void:
 		for e: Dictionary in evs:
 			if e["type"] == "beat":
 				bar = int(e["bar"])
-			elif e["type"] == "down" and rec["snapshot"]["enemies"][int(e["id"])]["kind"] == "boss_1":
+			elif e["type"] == "down" and EnemyKinds.is_boss(rec["snapshot"]["enemies"][int(e["id"])]["kind"]):
 				boss_down = str(bar)
 		var counts: Array = TW.check_counts(evs, TW.strict_counts(st))
 		var area_stage: bool = RegEx.create_from_string("^\\d-[1-9b]$").search(id) != null

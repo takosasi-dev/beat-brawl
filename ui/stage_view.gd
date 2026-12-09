@@ -352,7 +352,7 @@ func _draw_view() -> void:
 	_draw_ring()
 	var lit := fx.flash_ids(now)
 	for e: Dictionary in snap["enemies"]:
-		if e["kind"] == "boss_1":
+		if EnemyKinds.is_boss(e["kind"]):
 			_draw_boss(e, now, int(e["id"]) in lit)
 		else:
 			_draw_enemy(e, now, int(e["id"]) in lit)
@@ -454,7 +454,8 @@ func _draw_enemy(e: Dictionary, now: int, lit: bool) -> void:
 	_draw_count(e, base + Vector2(0, -ENEMY_H - 46))
 
 
-## ボス 1「石拳」(形だけ。絵は Phase 5): 大きな丸い石の体に、大きな石の拳 2 つ。拳の型は前へ突き出し、地鳴らしは両拳を床に落として床に波を出す。
+## ボス(形だけ。絵は Phase 5): 大きな丸い体に大きな拳 2 つ。色はボスごと(石拳・鉄盾・大太鼓・拍王は冠)。拳の型は前へ突き出し、地鳴らしは両拳を床に落として床に波、
+## 構えの型は前に盾、突進は後ろに筋、太鼓の型は横の太鼓を拍で叩く。
 func _draw_boss(e: Dictionary, now: int, lit: bool) -> void:
 	var fd := _fade(e, now)
 	if fd.is_empty():
@@ -464,15 +465,25 @@ func _draw_boss(e: Dictionary, now: int, lit: bool) -> void:
 	var base := Vector2(float(e["pos"][0]), FLOOR_Y)
 	var c := base + Vector2(0, -BOSS_R * 1.1 * float(fd["squash"]))
 	var st: String = e["state"]
+	var cols: Array = Kit.C_BOSSES[e["kind"]]
 	var swinging: bool = (st == "attack" or st == "slam") and e["count"] == null
+	var ph := float(snap["beat"]["phase"])
 	if st == "slam" and e["count"] == null:  # 床を払う波(床ぜんぶ)
-		var ph := float(snap["beat"]["phase"])
 		for i in 3:
 			var dx := (120.0 + 420.0 * ph) + 70.0 * i
 			for s in [-1, 1]:
 				view.draw_arc(base + Vector2(s * dx, 0), 30.0, PI, TAU, 12, Color(Kit.C_ATTACK, (1.0 - ph) * a), 5.0)
+	if st == "rush":  # 突進の筋(床を払う。跳んで越える)
+		for i in 3:
+			view.draw_line(c + Vector2(-f * (BOSS_R + 20 + 30 * i), -30 + 30 * i), c + Vector2(-f * (BOSS_R + 120 + 30 * i), -30 + 30 * i),
+				Color(Kit.C_TEXT, 0.6 * a), 6.0)
+	if st == "drum":  # 太鼓の型: 横に大きな太鼓、拍で撥を振り下ろす
+		var drum := base + Vector2(f * (BOSS_R + 60), -60)
+		view.draw_rect(Rect2(drum - Vector2(48, 44), Vector2(96, 88)), Color(Kit.C_LINE, a))
+		view.draw_rect(Rect2(drum - Vector2(44, 40), Vector2(88, 80)), Color(Kit.C_DRUM, a))
+		view.draw_line(c + Vector2(f * BOSS_R * 0.6, 0), drum + Vector2(0, -44 - 60 * ph), Color(Kit.C_LINE, a), 8.0)
 	view.draw_circle(c, BOSS_R + 4.0, Color(Kit.C_LINE, a))
-	view.draw_circle(c, BOSS_R, Color(Kit.C_BOSS, a))
+	view.draw_circle(c, BOSS_R, Color(cols[0], a))
 	view.draw_rect(Rect2(c + Vector2(-BOSS_R * 0.6, BOSS_R * 0.75), Vector2(BOSS_R * 0.4, BOSS_R * 0.4)), Color(Kit.C_LINE, a))
 	view.draw_rect(Rect2(c + Vector2(BOSS_R * 0.2, BOSS_R * 0.75), Vector2(BOSS_R * 0.4, BOSS_R * 0.4)), Color(Kit.C_LINE, a))
 	var eye := c + Vector2(f * BOSS_R * 0.45, -BOSS_R * 0.3)
@@ -487,7 +498,15 @@ func _draw_boss(e: Dictionary, now: int, lit: bool) -> void:
 		elif e["attack"] == "slam" and e["count"] != null:  # 地鳴らしの数えの間は拳を振り上げる
 			fist = c + Vector2(side * 50.0, -BOSS_R * 1.1)
 		view.draw_circle(fist, 34.0, Color(Kit.C_LINE, a))
-		view.draw_circle(fist, 30.0, Color(Kit.C_BOSS_FIST, a))
+		view.draw_circle(fist, 30.0, Color(cols[1], a))
+	if e["guard"]:  # 構えの型: 前に大きな盾(崩れたら消える)
+		var at := c + Vector2(f * (BOSS_R + 24), -BOSS_R * 0.8)
+		view.draw_rect(Rect2(at - Vector2(16, 2), Vector2(32, BOSS_R * 1.9 + 4)), Color(Kit.C_LINE, a))
+		view.draw_rect(Rect2(at - Vector2(13, 0), Vector2(26, BOSS_R * 1.9)), Color(Kit.C_SHIELD, a))
+	if e["kind"] == "boss_4":  # 拍王の冠
+		var top_c := c + Vector2(0, -BOSS_R)
+		view.draw_colored_polygon(PackedVector2Array([top_c + Vector2(-40, 6), top_c + Vector2(-30, -30), top_c + Vector2(-12, -6),
+			top_c + Vector2(0, -38), top_c + Vector2(12, -6), top_c + Vector2(30, -30), top_c + Vector2(40, 6)]), Color(cols[1], a))
 	if now - _stagger_at < B.JUDGE_TEXT_MS:
 		view.draw_string(Kit.font(), c + Vector2(-80, -BOSS_R - 70), S.STAGGER, HORIZONTAL_ALIGNMENT_CENTER, 160, 30, Kit.C_COUNT)
 	if lit:
@@ -590,15 +609,15 @@ func _draw_top() -> void:
 ## ボスの体力の帯と名前・型。型が替わった時は大きく出す。
 func _draw_boss_hud(now: int) -> void:
 	for e: Dictionary in snap["enemies"]:
-		if e["kind"] != "boss_1" or e["state"] == "down":
+		if not EnemyKinds.is_boss(e["kind"]) or e["state"] == "down":
 			continue
 		var w := 520.0
-		var r := clampf(float(e["hp"]) / float(B.ENEMY_HP["boss_1"]), 0.0, 1.0)
+		var r := clampf(float(e["hp"]) / float(B.ENEMY_HP[e["kind"]]), 0.0, 1.0)
 		var at := Vector2(380, 640)
 		top.draw_rect(Rect2(at - Vector2(3, 3), Vector2(w + 6, 22)), Kit.C_LINE)
 		top.draw_rect(Rect2(at, Vector2(w * r, 16)), Kit.C_ATTACK)
 		var phase: String = snap["boss_phase"]
-		top.draw_string(Kit.font(), at + Vector2(0, -8), S.BOSS_HUD % [S.BOSS_NAMES["boss_1"], S.BOSS_PHASE_NAMES.get(phase, "")],
+		top.draw_string(Kit.font(), at + Vector2(0, -8), S.BOSS_HUD % [S.BOSS_NAMES[e["kind"]], S.BOSS_PHASE_NAMES.get(phase, "")],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Kit.C_TEXT)
 	var t := float(now - _boss_text_at) / B.BOSS_TEXT_MS
 	if t >= 0.0 and t < 1.0:

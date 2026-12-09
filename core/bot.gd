@@ -6,6 +6,7 @@ extends RefCounted
 const B := preload("res://core/balance.gd")
 const Beat := preload("res://core/beat.gd")
 const World := preload("res://core/world.gd")
+const EnemyKinds := preload("res://core/enemy_kinds.gd")
 
 const FRAMES_MS := [16, 17, 17]  # 60 fps 相当
 const START_MS := -100  # 曲の頭より少し前から
@@ -66,9 +67,9 @@ static func _threat(e: Dictionary, me_x: float) -> bool:
 	var dx := (me_x - float(e["pos"][0])) * int(e["facing"])
 	if e["attack"] == "slam":
 		return true
-	if e["kind"] == "rusher":
+	if e["attack"] == "rush":  # 突進(rusher・ボスの突進の型)は前の列ぜんぶ
 		return dx >= -B.LIGHT_BACK - 10.0
-	return absf(dx) <= (B.BOSS_FIST_REACH if e["kind"] == "boss_1" else B.PUNCHER_REACH) + 10.0
+	return absf(dx) <= (B.BOSS_FIST_REACH if EnemyKinds.is_boss(e["kind"]) else B.PUNCHER_REACH) + 10.0
 
 
 ## 1 面を作り物の曲の位置で通す。{inputs, events, snapshot}(snapshot は終わった時の物)。

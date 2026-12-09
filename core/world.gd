@@ -132,11 +132,12 @@ func _on_beat(b: int) -> void:
 			var made := EnemyKinds.spawn(_next_id, str(en["kind"]), float(en["x"]), b)
 			enemies.append_array(made)
 			_next_id += made.size()
-	var fast := enemies.any(func(e: EnemyKinds.Enemy) -> bool: return e.kind == "drummer" and e.state == "drum")
+	for e: EnemyKinds.Enemy in enemies:  # 型を先に替える(太鼓の型が終わった拍に始める数えは縮めない)
+		if EnemyKinds.is_boss(e.kind) and e.phase != boss_phase:
+			EnemyKinds.set_phase(e, boss_phase, b)
+	# drummer か、太鼓の型のボスが叩いている
+	var fast := enemies.any(func(e: EnemyKinds.Enemy) -> bool: return e.state == "drum" and (not EnemyKinds.is_boss(e.kind) or e.phase == "drum"))
 	for e: EnemyKinds.Enemy in enemies:
-		if e.kind == "boss_1" and e.phase != boss_phase:
-			e.phase = boss_phase
-			e.phase_beat = b
 		EnemyKinds.on_beat(e, b, brawler.x, fast, enemies)
 
 
@@ -281,11 +282,11 @@ func _front_target(reach: float) -> EnemyKinds.Enemy:
 func _hit(e: EnemyKinds.Enemy, timing: String, base: float, by: String, knock: bool, counter: bool = false) -> void:
 	var dmg: float = base * float(B.TIMING_MUL[timing]) * (B.FEVER_MUL if fever.active else 1.0) * (B.COUNTER_MUL if counter else 1.0)
 	var guarded := false
-	if e.kind == "guard" and e.guard_up:  # 前からの弱い殴りは効かない。強い殴りで構えが崩れる(§9.8)
+	if e.guard_up:  # guard と構えの型のボス: 前からの弱い殴りは効かない。強い殴りで構えが崩れる(§9.8)
 		if by == "heavy":
 			e.guard_up = false
 			e.broken_until = Beat.beat_of_tick(tick, bpm) + B.GUARD_BREAK_BEATS
-			knock = false  # 崩すだけで吹き飛ばさない(続けて殴れる)
+			knock = knock and EnemyKinds.is_boss(e.kind)  # guard は崩すだけで吹き飛ばさない(続けて殴れる)。ボスは殴る拍の頭なら殴りを消す
 			_events.append({"type": "guard_break", "id": e.id})
 		elif (brawler.x - e.x) * e.facing >= 0.0:
 			guarded = true
@@ -299,7 +300,7 @@ func _hit(e: EnemyKinds.Enemy, timing: String, base: float, by: String, knock: b
 	if e.hp <= 0.0 or (knock and e.kind != "dummy"):
 		var at_head := e.attack_beat >= 0 and not e.attack_done and tick == Beat.tick_of_beat(e.attack_beat, bpm)
 		_resolve_attack(e)  # 窓の途中で倒す・吹き飛ばすと、殴りはその時まで見た分で決まる(Phase 1 と同じ結果)
-		if at_head and e.kind == "boss_1" and e.hp > 0.0:  # ボスは吹き飛ばないので、殴る拍の頭に先に当てたら殴りを消すだけ
+		if at_head and EnemyKinds.is_boss(e.kind) and e.hp > 0.0:  # ボスは吹き飛ばないので、殴る拍の頭に先に当てたら殴りを消すだけ
 			EnemyKinds.stagger(e)
 			_events.append({"type": "stagger", "id": e.id})
 	if e.hp <= 0.0:
@@ -323,7 +324,7 @@ func snapshot() -> Dictionary:
 	var list: Array = []
 	for e: EnemyKinds.Enemy in enemies:
 		list.append({"id": e.id, "kind": e.kind, "pos": _xy(e.x), "hp": e.hp, "count": EnemyKinds.count_of(e), "state": e.state,
-			"facing": e.facing, "attack_half": e.attack_half, "guard": e.kind == "guard" and e.guard_up, "lead": e.lead,
+			"facing": e.facing, "attack_half": e.attack_half, "guard": e.guard_up, "lead": e.lead,
 			"attack": e.attack_kind if e.attack_half >= 0 else ""})
 	return {
 		"tick": tick,

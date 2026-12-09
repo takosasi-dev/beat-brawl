@@ -41,8 +41,9 @@ const C_HP := Color("#E8443A")
 const C_HURT := Color(1.0, 0.45, 0.45)
 const C_BG := Color(0.105, 0.094, 0.125)
 const C_WARN := Color("#F2E14C")
-const C_BOSS := Color("#8A8F98")  # 石拳の体
-const C_BOSS_FIST := Color("#5E636C")
+# ボスの体と拳(形だけ。絵は Phase 5): 石拳の石・鉄盾の鉄錆・大太鼓の朱・拍王の紫と金
+const C_BOSSES := {"boss_1": [Color("#8A8F98"), Color("#5E636C")], "boss_2": [Color("#7C6A5A"), Color("#B5643A")],
+	"boss_3": [Color("#C8503C"), Color("#6E2A22")], "boss_4": [Color("#5B3F8F"), Color("#E0B440")]}
 const C_LOCK := Color(0.45, 0.43, 0.5)
 
 

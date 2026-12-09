@@ -186,9 +186,14 @@ func _on_stage_finished(res: Dictionary) -> void:
 	var next_id: String = ids[i + 1] if i >= 0 and i + 1 < ids.size() and Chart.exists(ids[i + 1]) else ""
 	var was_open: bool = next_id != "" and save.stage_open(area, ids, i + 1)
 	var rec: Dictionary = save.record_stage(stage_id, area, stage_id.ends_with("-b"), res["grade"], float(res["perfect_rate"]), float(res["good_rate"]))
+	var next_open: bool = next_id != "" and save.stage_open(area, ids, i + 1)
+	var next_area: String = Chart.area_ids(area + 1)[0] if area >= 1 and area < B.AREAS else ""
+	if stage_id.ends_with("-b") and next_area != "" and Chart.exists(next_area):  # ボスの後は次の区域の最初の面へ(開いていれば)
+		next_id = next_area
+		next_open = save.areas_open() > area
+		was_open = true  # 開いた時は「区域が開いた」を出す(次の面の字は重ねない)
 	var r := Result.new()
-	r.info = {"id": stage_id, "area": area, "next_id": next_id, "next_open": next_id != "" and save.stage_open(area, ids, i + 1),
-		"was_open": was_open, "result": res, "rec": rec}
+	r.info = {"id": stage_id, "area": area, "next_id": next_id, "next_open": next_open, "was_open": was_open, "result": res, "rec": rec}
 	r.chose.connect(func(what: String, arg: Variant) -> void:
 		if what == "play":
 			start_stage(arg)

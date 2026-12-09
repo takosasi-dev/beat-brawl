@@ -1,11 +1,15 @@
-# 敵 6 種とボス 1 と、拍ごとの動き(§9.7・§9.8)。敵は拍の頭で 1 つ動きを決め(歩く・数えを始める・構える・叩く)、数えと殴りは半拍の予定で進む。
+# 敵 6 種とボス 4 体と、拍ごとの動き(§9.7・§9.8)。敵は拍の頭で 1 つ動きを決め(歩く・数えを始める・構える・叩く)、数えと殴りは半拍の予定で進む。
 # 殴る半拍(attack_half)は必ず偶数 = 拍の頭。数えは 3・2・1 を step(2 = 1 拍、縮んだ数えは 1 = 半拍)ごとに出す(INV-4)。ボスも同じ予定に乗る。
 # 当たり・被弾・構えの崩れは world が決める。ここは敵 1 体の状態と、拍の頭の決め方・半拍の数え・tick ごとの動き(歩く・突進・吹き飛ぶ)だけ。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
 
-const KINDS := ["dummy", "puncher", "rusher", "guard", "drummer", "twin", "boss_1"]
+const KINDS := ["dummy", "puncher", "rusher", "guard", "drummer", "twin", "boss_1", "boss_2", "boss_3", "boss_4"]
+
+
+static func is_boss(kind: String) -> bool:
+	return kind in B.BOSSES
 
 
 class Enemy:
@@ -29,12 +33,12 @@ class Enemy:
 	var born_beat := 0  # 出た拍(rusher の周期)
 	var partner := -1  # twin の相方の id
 	var lead := true  # twin の 1 体目(先に殴る)
-	var guard_up := true  # guard の構え
-	var broken_until := -1  # guard: この拍まで構えが崩れている
-	var rush_from := 0.0  # rusher: 突進を始めた x
+	var guard_up := false  # 構え(guard と、構えの型のボス): 前からの弱い殴りは効かない
+	var broken_until := -1  # この拍まで構えが崩れている
+	var rush_from := 0.0  # 突進を始めた x(rusher と、突進の型のボス)
 	var phase := ""  # ボス: いまの型(B.BOSS_PHASES。面の json の boss_phases で曲の区切りごとに world が入れる)
 	var phase_beat := 0  # ボス: いまの型になった拍
-	var attack_kind := ""  # いま数えている・出した殴りの形(fist・slam。突進は rush)
+	var attack_kind := ""  # いま数えている・出した殴りの形(fist・slam・rush)
 
 
 static func make(id: int, kind: String, x: float, born: int) -> Enemy:
@@ -44,7 +48,16 @@ static func make(id: int, kind: String, x: float, born: int) -> Enemy:
 	e.x = x
 	e.hp = float(B.ENEMY_HP[kind])
 	e.born_beat = born
+	e.guard_up = kind == "guard"
 	return e
+
+
+## ボスの型が替わった(world が小節の頭で呼ぶ)。構えの型なら構え、ほかの型は構えを下ろす。
+static func set_phase(e: Enemy, phase: String, b: int) -> void:
+	e.phase = phase
+	e.phase_beat = b
+	e.guard_up = phase == "guard"
+	e.broken_until = -1
 
 
 ## 面の json の 1 体ぶんから出す敵。twin は 2 体(1 体目は x、2 体目は面の左右で写した位置。1 拍ずらして殴る)。
@@ -111,6 +124,9 @@ static func on_beat(e: Enemy, b: int, player_x: float, fast: bool, all: Array) -
 		return
 	if e.state != "walk":
 		e.state = "idle"
+	if is_boss(e.kind):
+		_boss_beat(e, b, player_x, fast)
+		return
 	match e.kind:
 		"puncher":
 			if _approach(e, player_x):
@@ -135,18 +151,35 @@ static func on_beat(e: Enemy, b: int, player_x: float, fast: bool, all: Array) -
 				e.attack_kind = "fist"
 			else:
 				_approach(e, player_x)
-		"boss_1":  # 型は曲の区切りで替わる(boss_phases)。拳 = 近づいて殴る・地鳴らし = 動かず床を払う・速い拳 = 半拍の数えで殴る
-			match e.phase:
-				"fist":
-					if _approach(e, player_x):
-						start_count(e, b, fast, "fist")
-				"slam":
-					_face(e, player_x)
-					if (b - e.phase_beat) % B.BOSS_SLAM_EVERY_BEATS == 0:
-						start_count(e, b, fast, "slam")
-				"fast":
-					if _approach(e, player_x):
-						start_count(e, b, true, "fist")
+
+
+## ボスの拍の頭。型は曲の区切りで替わる(boss_phases)。どの殴りも start_count の予定に乗る(数え 3・2・1 の後。INV-4)。
+## 拳 = 近づいて殴る・地鳴らし = 動かず床ぜんぶを払う・速い拳 = 半拍の数えで殴る・構え = 前からの弱い殴りを受けず拳で殴る(強い殴りで崩れる)・
+## 突進 = 動かず BOSS_CHARGE_EVERY_BEATS 拍ごとに面の端まで横切る(床を払う)・太鼓 = 殴らず叩き、その間ほかの敵の数えが縮む(drummer と同じ)。
+static func _boss_beat(e: Enemy, b: int, player_x: float, fast: bool) -> void:
+	match e.phase:
+		"fist":
+			if _approach(e, player_x):
+				start_count(e, b, fast, "fist")
+		"slam":
+			_face(e, player_x)
+			if (b - e.phase_beat) % B.BOSS_SLAM_EVERY_BEATS == 0:
+				start_count(e, b, fast, "slam")
+		"fast":
+			if _approach(e, player_x):
+				start_count(e, b, true, "fist")
+		"guard":
+			if not e.guard_up and b >= e.broken_until:
+				e.guard_up = true
+			if _approach(e, player_x):
+				start_count(e, b, fast, "fist")
+		"charge":
+			_face(e, player_x)
+			if (b - e.phase_beat) % B.BOSS_CHARGE_EVERY_BEATS == 0:
+				start_count(e, b, fast, "rush")
+		"drum":
+			_face(e, player_x)
+			e.state = "drum"
 
 
 ## 半拍 h の頭: 予定の数え(3・2・1)を出し、殴る半拍で殴る(rusher は突進を始める)。
@@ -188,14 +221,14 @@ static func move(e: Enemy) -> void:
 	e.x = clampf(e.x, B.STAGE_MIN_X, B.STAGE_MAX_X)
 
 
-## 殴りが人に届くか。rusher の突進は前の列ぜんぶ(横切る)、ボスの地鳴らしは床ぜんぶ、ボスの拳は前へ BOSS_FIST_REACH、ほかは前へ PUNCHER_REACH。
+## 殴りが人に届くか。突進(rusher・ボスの突進)は前の列ぜんぶ(横切る)、ボスの地鳴らしは床ぜんぶ、ボスの拳は前へ BOSS_FIST_REACH、ほかは前へ PUNCHER_REACH。
 static func reaches(e: Enemy, player_x: float) -> bool:
 	if e.state == "slam":
 		return true
 	var from := e.rush_from if e.state == "rush" else e.x
 	var dx := (player_x - from) * e.facing
-	var reach := B.BOSS_FIST_REACH if e.kind == "boss_1" else B.PUNCHER_REACH
-	return dx >= -B.LIGHT_BACK and (e.kind == "rusher" or dx <= reach)
+	var reach := B.BOSS_FIST_REACH if is_boss(e.kind) else B.PUNCHER_REACH
+	return dx >= -B.LIGHT_BACK and (e.attack_kind == "rush" or dx <= reach)
 
 
 ## 床を払う殴りか(跳んで JUMP_CLEAR より高ければ届かない)。突進とボスの地鳴らし。
@@ -213,7 +246,7 @@ static func stagger(e: Enemy) -> void:
 
 ## 吹き飛ばす(dir = +1 右・−1 左)。数えと殴りは取り消す(止まったら次の拍から決め直す。INV-4 は崩れない)。木の人形とボスは動かない(§9.8)。
 static func knock(e: Enemy, dir: int) -> void:
-	if e.state == "down" or e.kind == "dummy" or e.kind == "boss_1":
+	if e.state == "down" or e.kind == "dummy" or is_boss(e.kind):
 		return
 	e.state = "knock"
 	e.vx = dir * B.KNOCK_SPEED

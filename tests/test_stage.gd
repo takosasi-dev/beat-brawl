@@ -1,5 +1,5 @@
 # 面の json の検査(§9.4・AC-2): 同梱の全部の面が、取り込んだ曲の長さと合わせて検査を通る。壊した面は通さない。
-# 区域 1(Phase 3): 3 面とボス面がある・1 面 = 1 曲 2.5〜3.5 分(§1)・bot が全部の面を C でなく通す(倒し残しが無い)・ボス面でボスの型が全部出て倒せる。
+# 区域 1〜4(AC-10): 3 面とボス面がある・1 面 = 1 曲 2.5〜3.5 分(§1)・区域 2〜4 は本番の曲・bot が全部の面を C でなく通す(倒し残しが無い)・ボス面でボスの型が全部出て倒せる。
 extends "res://tests/suite.gd"
 
 const B := preload("res://core/balance.gd")
@@ -28,17 +28,31 @@ func test_ac2_all_stages_valid() -> bool:
 	return true
 
 
-func test_area1_three_stages_and_boss() -> bool:
+## 作った区域(最初の面がある区域)の番号。
+static func built_areas() -> Array:
+	return range(1, B.AREAS + 1).filter(func(a: int) -> bool: return Chart.exists(Chart.area_ids(a)[0]))
+
+
+func test_ac10_areas_three_stages_and_boss() -> bool:
 	eq(Chart.area_ids(1), ["1-1", "1-2", "1-3", "1-b"], "区域 1 の面の並び")
-	for id: String in Chart.area_ids(1):
-		var st: Dictionary = Chart.load_stage(id)["stage"]
-		ok(not st.is_empty(), "%s がある" % id)
-		var sec := int(st["bars"]) * 4 * 60.0 / float(st["bpm"])
-		ok(sec >= 150.0 and sec <= 210.0, "%s は 1 曲 2.5〜3.5 分(§1): %.1f 秒" % [id, sec])
-	var boss: Dictionary = Chart.load_stage("1-b")["stage"]
-	ok(boss["waves"].any(func(w: Dictionary) -> bool: return w["enemies"].any(func(e: Dictionary) -> bool: return e["kind"] == "boss_1")),
-		"ボス面にボス 1")
-	eq(Chart.area_ids(2).filter(func(id: String) -> bool: return Chart.exists(id)), [], "区域 2 はまだ無い(Phase 4)")
+	eq(built_areas(), range(1, B.AREAS + 1), "区域 1〜4 がある(AC-10)")
+	for a: int in built_areas():
+		for id: String in Chart.area_ids(a):
+			var st: Dictionary = Chart.load_stage(id)["stage"]
+			ok(not st.is_empty(), "%s がある" % id)
+			if st.is_empty():
+				continue
+			var sec := int(st["bars"]) * 4 * 60.0 / float(st["bpm"])
+			ok(sec >= 150.0 and sec <= 210.0, "%s は 1 曲 2.5〜3.5 分(§1): %.1f 秒" % [id, sec])
+			ok(a == 1 or st.has("song"), "%s の曲は台本で作った本番の曲(Q-4。区域 1 は試しの曲のまま)" % id)
+			var kinds := {}
+			for w: Dictionary in st["waves"]:
+				for e: Dictionary in w["enemies"]:
+					kinds[e["kind"]] = true
+			if id.ends_with("-b"):
+				ok(kinds.has("boss_%d" % a), "%s にボス %d" % [id, a])
+			else:
+				ok(not kinds.keys().any(func(k: String) -> bool: return k.begins_with("boss_")), "%s にボスは出ない" % id)
 	return true
 
 
@@ -51,8 +65,11 @@ func test_first_stage_teaches_in_16_bars() -> bool:
 	return true
 
 
-func test_bot_clears_area1_without_c() -> bool:
-	for id: String in Chart.area_ids(1):
+func test_bot_clears_every_area_without_c() -> bool:
+	var ids: Array = []
+	for a: int in built_areas():
+		ids.append_array(Chart.area_ids(a))
+	for id: String in ids:
 		var rec := Bot.record(Chart.load_stage(id)["stage"])
 		var res: Dictionary = rec["snapshot"]["result"]
 		eq(rec["snapshot"]["state"], "ended", "%s を曲の終わりまで" % id)
@@ -61,21 +78,38 @@ func test_bot_clears_area1_without_c() -> bool:
 	return true
 
 
-func test_boss_stage_shows_every_phase_and_boss_falls() -> bool:
-	var st: Dictionary = Chart.load_stage("1-b")["stage"]
+## 区域 a のボス面(<a>-b)を bot で通す: そのボス(boss_<a>)が居て、型が全部出て、bot が倒す。{phases, boss_down, jumps, dodges}
+static func play_boss_stage(a: int) -> Dictionary:
+	var st: Dictionary = Chart.load_stage("%d-b" % a)["stage"]
 	var rec := Bot.record(st)
 	var evs: Array = rec["events"]
 	var phases := {}
 	var boss_id := -1
 	for e: Dictionary in rec["snapshot"]["enemies"]:
-		if e["kind"] == "boss_1":
+		if e["kind"] == "boss_%d" % a:
 			boss_id = e["id"]
 	for e: Dictionary in evs:
 		if e["type"] == "boss_phase":
 			phases[e["phase"]] = true
-	eq(phases.keys().size(), B.BOSS_PHASES.size(), "型が全部出る: %s" % [phases.keys()])
-	ok(TW.of_type(evs, "jump").size() >= 1, "地鳴らしを跳んで越える")
-	ok(TW.of_type(evs, "down").any(func(e: Dictionary) -> bool: return e["id"] == boss_id), "bot がボスを倒す")
+	return {"boss_id": boss_id, "phases": phases.keys(), "boss_down": TW.of_type(evs, "down").any(func(e: Dictionary) -> bool: return e["id"] == boss_id),
+		"jumps": TW.of_type(evs, "jump").size(), "dodges": TW.of_type(evs, "dodge").size()}
+
+
+func test_boss_stage_shows_every_phase_and_boss_falls() -> bool:
+	for a in range(1, B.AREAS + 1):
+		if not Chart.exists("%d-b" % a):
+			continue
+		var r := play_boss_stage(a)
+		var kind := "boss_%d" % a
+		ok(r["boss_id"] >= 0, "%d-b に %s" % [a, kind])
+		var want: Array = B.BOSS_PHASES[kind].duplicate()
+		var got: Array = r["phases"].duplicate()
+		want.sort()
+		got.sort()
+		eq(got, want, "%d-b で型が全部出る" % a)
+		ok(r["boss_down"], "%d-b で bot がボスを倒す" % a)
+		if "slam" in want:
+			ok(r["jumps"] >= 1, "%d-b で地鳴らしを跳んで越える" % a)
 	return true
 
 
