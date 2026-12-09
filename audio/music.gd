@@ -5,6 +5,7 @@ extends Node
 
 const B := preload("res://core/balance.gd")
 const LAYERS := ["base", "fever"]
+const BUS := "Music"  # ui/main.gd が作る母線(無ければ Master で鳴る)
 
 var player: AudioStreamPlayer
 var sync: AudioStreamSynchronized
@@ -28,6 +29,7 @@ func setup(dir: String, music: Dictionary) -> bool:
 			layers += 1
 	player = AudioStreamPlayer.new()
 	player.stream = sync
+	player.bus = BUS  # 曲の音量は母線で変える(再生を止めないので、音量 0 でも曲の位置は進む。AC-8)
 	add_child(player)
 	set_fever(false)
 	return layers == LAYERS.size()

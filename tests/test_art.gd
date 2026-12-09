@@ -27,7 +27,7 @@ func test_brawler_sheet_loads() -> bool:
 func test_frames_follow_beats() -> bool:
 	# §9.9: 1 拍あたり FRAMES_PER_BEAT コマ。待機 2 拍・弱い殴り 1 拍・歩く 2 拍・強い殴り 2 拍(溜め 1 拍 + 当たって戻る 1 拍)・避ける 1 拍
 	var s := Sprites.load_sheet("brawler")
-	eq(s["beats"], {"idle": 2.0, "light": 1.0, "walk": 2.0, "heavy": 2.0, "dodge": 1.0}, "動きの拍の長さ")
+	eq(s["beats"], {"idle": 2.0, "light": 1.0, "walk": 2.0, "heavy": 2.0, "dodge": 1.0, "jump": 1.0}, "動きの拍の長さ")
 	for anim: String in s["beats"]:
 		eq(s["frames"].get_frame_count(anim), int(s["beats"][anim]) * B.FRAMES_PER_BEAT, "%s のコマの数" % anim)
 	return true

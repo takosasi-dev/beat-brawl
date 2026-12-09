@@ -14,6 +14,19 @@ static func path_of(id: String) -> String:
 	return DIR.path_join(id).path_join(id + ".json")
 
 
+## 区域 area の面の id の並び(普通の面 STAGES_PER_AREA とボス面 <区域>-b)。無い面も含む(区域選択がまだ無いと出す)。
+static func area_ids(area: int) -> Array:
+	var out: Array = []
+	for n in range(1, B.STAGES_PER_AREA + 1):
+		out.append("%d-%d" % [area, n])
+	out.append("%d-b" % area)
+	return out
+
+
+static func exists(id: String) -> bool:
+	return FileAccess.file_exists(path_of(id))
+
+
 ## data/stages の下の面の id(フォルダの名前)。名前の順。
 static func list_ids() -> Array:
 	var out: Array = []
@@ -57,6 +70,8 @@ static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
 	if not _is_num(bpm) or float(bpm) <= 0.0:
 		errors.append("bpm が正の数でない")
 		return errors
+	if float(bpm) > B.MAX_BPM:
+		errors.append("bpm %s が上限 %s より速い" % [bpm, B.MAX_BPM])
 	var bars: Variant = doc.get("bars")
 	if not _is_int(bars) or int(bars) <= 0:
 		errors.append("bars が正の整数でない")
@@ -80,18 +95,36 @@ static func validate(doc: Dictionary, song_ms: float = -1.0) -> Array:
 	if typeof(waves) != TYPE_ARRAY:
 		errors.append("waves が無い")
 		return errors
+	var last := int(bars) - B.LAST_WAVE_MARGIN_BARS  # 最後の波の後に倒す時間を残す
+	var boss_bar := 0
 	for w: Variant in waves:
 		if typeof(w) != TYPE_DICTIONARY or not _is_int(w.get("bar")) or typeof(w.get("enemies")) != TYPE_ARRAY:
 			errors.append("wave の形が違う: %s" % [w])
 			continue
 		var bar := int(w["bar"])
-		if bar < 1 or bar > int(bars):
-			errors.append("wave の bar %d が 1〜%d の外" % [bar, int(bars)])
+		if bar < 1 or bar > last:
+			errors.append("wave の bar %d が 1〜%d の外(曲の終わりの %d 小節前まで)" % [bar, last, B.LAST_WAVE_MARGIN_BARS])
 		for en: Variant in w["enemies"]:
 			if typeof(en) != TYPE_DICTIONARY or not str(en.get("kind")) in EnemyKinds.KINDS:
 				errors.append("知らない敵: %s" % [en])
 			elif not _is_num(en.get("x")) or float(en["x"]) < B.STAGE_MIN_X or float(en["x"]) > B.STAGE_MAX_X:
 				errors.append("敵の x が面の外: %s" % [en])
+			elif en["kind"] == "boss_1" and boss_bar == 0:
+				boss_bar = bar
+	# ボスの型の切り替え(任意。ボスが居れば要る): [{bar, phase}]。最初の切り替えはボスが出る小節以前
+	var phases: Variant = doc.get("boss_phases", [])
+	if typeof(phases) != TYPE_ARRAY:
+		errors.append("boss_phases が配列でない")
+		return errors
+	var first := 1000000
+	for p: Variant in phases:
+		if typeof(p) != TYPE_DICTIONARY or not _is_int(p.get("bar")) or int(p["bar"]) < 1 or int(p["bar"]) > int(bars) \
+				or not str(p.get("phase")) in B.BOSS_PHASES:
+			errors.append("boss_phases の形が違う: %s" % [p])
+		else:
+			first = mini(first, int(p["bar"]))
+	if boss_bar > 0 and first > boss_bar:
+		errors.append("ボスが出る小節 %d までに boss_phases の型が無い" % boss_bar)
 	return errors
 
 

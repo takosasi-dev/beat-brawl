@@ -1,4 +1,4 @@
-# 画面の側のテスト: 入力の割り当て(§9.1、キーボードとゲームパッド)・判定のずれの起動引数・演出(揺れ 0 でカメラが動かない・光を切ったら重ねない)・
+# 画面の側のテスト: 入力の割り当て(§9.1、キーボードとゲームパッド)・演出(揺れ 0 でカメラが動かない・光を切ったら重ねない)・
 # 同じ音を同じフレームに重ねない(共通 §4)・画面のスクリプトを読める。演出には bot が 1-1 を通した時の events を流す。
 extends "res://tests/suite.gd"
 
@@ -13,7 +13,7 @@ const Main := preload("res://ui/main.gd")
 func test_inputs_keyboard_and_pad() -> bool:
 	Main.register_inputs()
 	var want := {"move_left": [KEY_A, JOY_BUTTON_DPAD_LEFT], "move_right": [KEY_D, JOY_BUTTON_DPAD_RIGHT], "jump": [KEY_SPACE, JOY_BUTTON_A],
-		"light": [KEY_J, JOY_BUTTON_X], "heavy": [KEY_K, JOY_BUTTON_Y], "dodge": [KEY_L, JOY_BUTTON_B]}
+		"light": [KEY_J, JOY_BUTTON_X], "heavy": [KEY_K, JOY_BUTTON_Y], "dodge": [KEY_L, JOY_BUTTON_B], "pause": [KEY_ESCAPE, JOY_BUTTON_START]}
 	for action: String in want:
 		ok(InputMap.has_action(action), "動作 %s が無い" % action)
 		var got: Array = []
@@ -28,15 +28,6 @@ func test_inputs_keyboard_and_pad() -> bool:
 		eq(got, want[action], "%s の割り当て(§9.1)" % action)
 		if action.begins_with("move_"):
 			ok(axis, "%s は左スティックでも" % action)
-	return true
-
-
-func test_offset_from_args() -> bool:
-	eq(Main.offset_from_args([]), 0, "既定は 0")
-	eq(Main.offset_from_args(["--offset=-35"]), -35, "−35")
-	eq(Main.offset_from_args(["--offset=12"]), 10, "5 ms 刻み(FR-15)")
-	eq(Main.offset_from_args(["--offset=-400"]), -100, "−100 で止める")
-	eq(Main.offset_from_args(["--offset=400"]), 100, "+100 で止める")
 	return true
 
 
@@ -104,14 +95,15 @@ func test_sfx_same_sound_not_doubled_in_frame() -> bool:
 
 
 func test_scene_scripts_load() -> bool:
-	for p: String in ["res://ui/main.gd", "res://ui/calib_view.gd"]:
+	for p: String in ["res://ui/main.gd", "res://ui/stage_view.gd", "res://ui/title.gd", "res://ui/area_select.gd", "res://ui/result.gd",
+			"res://ui/pause.gd", "res://ui/settings.gd", "res://ui/keys_view.gd", "res://ui/calib_view.gd", "res://ui/smoke.gd"]:
 		var script := load(p) as Script
 		ok(script != null and script.can_instantiate(), "%s を読める(構文エラーが無い)" % p)
 	return true
 
 
 func test_stage_from_args_and_phase2_fx() -> bool:
-	eq(Main.stage_from_args([]), "1-1", "既定は 1-1")
+	eq(Main.stage_from_args([]), "", "既定はタイトルから")
 	eq(Main.stage_from_args(["--stage=check"]), "check", "--stage=")
 	var fx := Fx.new()
 	fx.on_event({"type": "hit", "target": 1, "timing": "perfect", "damage": 0.0, "by": "light", "guarded": true, "counter": false}, 100)

@@ -1,0 +1,23 @@
+{ "version": 1, "id": "1-b", "bpm": 136, "bars": 88, "offset_ms": 0,
+  "music": { "base": "base.wav", "fever": "fever.wav" },
+  "boss_phases": [
+    { "bar": 9, "phase": "fist" },
+    { "bar": 17, "phase": "slam" },
+    { "bar": 25, "phase": "fast" },
+    { "bar": 33, "phase": "fist" },
+    { "bar": 41, "phase": "slam" },
+    { "bar": 49, "phase": "fast" },
+    { "bar": 57, "phase": "fist" },
+    { "bar": 65, "phase": "slam" },
+    { "bar": 73, "phase": "fast" }
+  ],
+  "waves": [
+    { "bar": 1, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 3, "enemies": [ { "kind": "puncher", "x": 120 } ] },
+    { "bar": 5, "enemies": [ { "kind": "guard", "x": 900 } ] },
+    { "bar": 9, "enemies": [ { "kind": "boss_1", "x": 1100 } ] },
+    { "bar": 33, "enemies": [ { "kind": "puncher", "x": 120 } ] },
+    { "bar": 49, "enemies": [ { "kind": "twin", "x": 150 } ] },
+    { "bar": 65, "enemies": [ { "kind": "rusher", "x": 100 } ] },
+    { "bar": 77, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 } ] }
+  ] }

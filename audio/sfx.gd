@@ -26,6 +26,7 @@ func _ready() -> void:
 	for i in B.SFX_VOICES:
 		var voice := AudioStreamPlayer.new()
 		voice.volume_db = B.SFX_VOLUME_DB
+		voice.bus = "SFX"  # 効果音の音量は母線で変える(ui/main.gd が作る。無ければ Master)
 		add_child(voice)
 		_voices.append(voice)
 

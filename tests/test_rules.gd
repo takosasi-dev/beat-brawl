@@ -151,16 +151,28 @@ func test_grade_rules() -> bool:
 	eq(Grade.of(6, 0, 10, 1, true, true), "S", "ぴったり 0.6・被弾 1・全部倒した")
 	eq(Grade.of(6, 0, 10, 2, true, true), "B", "被弾 2 は S でない。良以上 0.6 は A でない")
 	eq(Grade.of(6, 1, 10, 2, true, true), "A", "良以上 0.7")
-	eq(Grade.of(9, 0, 10, 0, false, true), "A", "倒し残しは S でない")
+	eq(Grade.of(9, 0, 10, 0, false, true), "C", "倒し残しがあれば C(決定 2026-12-05)")
+	eq(Grade.of(0, 0, 0, 5, false, true), "C", "倒し残しは割合に関わらず C")
 	eq(Grade.of(5, 9, 20, 0, true, true), "A", "ぴったり 0.25・良以上 0.7")
 	eq(Grade.of(0, 0, 0, 0, true, true), "B", "押していなければ割合 0")
 	eq(Grade.of(10, 0, 10, 0, true, false), "C", "立っていない")
 	return true
 
 
-func test_heavy_landing_on_attack_beat_trades() -> bool:
-	# 数えの 1 の拍で強い殴りを押すと、殴る拍の頭で当たる。今は相打ち(敵は吹き飛ぶが、窓の最初の tick に届く所に居たので被弾する。
-	# Phase 1 と同じ順番: 窓を記録してから強い殴りが当たる)。依頼者に確かめる所(報告に書いた)
+func test_dummy_left_is_not_c_but_other_left_is() -> bool:
+	# 倒し残しは C(決定 2026-12-05)。ただし木の人形(殴らない教える用)は数えない
+	var dummy := World.new(TW.stage_of([{"bar": 1, "enemies": [{"kind": "dummy", "x": 900}]}], 2), 1)
+	var evs := TW.run(dummy, [], 5000)
+	eq(TW.of_type(evs, "stage_end")[0]["grade"], "B", "人形だけ残っても C でない")
+	var guard := World.new(TW.stage_of([{"bar": 1, "enemies": [{"kind": "guard", "x": 900}]}], 2), 1)
+	evs = TW.run(guard, [], 5000)
+	eq(TW.of_type(evs, "stage_end")[0]["grade"], "C", "盾が残れば C")
+	return true
+
+
+func test_heavy_landing_on_attack_beat_wins() -> bool:
+	# 数えの 1 の拍で強い殴りを押すと、殴る拍の頭で当たる。拍の頭で先に当てた方が勝ち: 敵は吹き飛び、殴りは消える(決定 2026-12-05)。
+	# 窓の途中で吹き飛ばした時は今までどおり当たる(test_world の test_knock_mid_window_keeps_phase1_result)
 	var st := TW.stage_of([{"bar": 1, "enemies": [{"kind": "puncher", "x": 480}]}])
 	var p := attack_beat_of(st)
 	var w := World.new(st, 1)
@@ -169,5 +181,5 @@ func test_heavy_landing_on_attack_beat_trades() -> bool:
 	var evs := TW.run(w, [TW.press("heavy", int(Beat.beat_ms(p - 1, 120, 0)) + 5)], int(Beat.beat_ms(p, 120, 0)) + 300)
 	eq(TW.of_type(evs, "heavy_land").size(), 1, "殴る拍の頭で当たった")
 	ok(w.enemies[0].x > 500.0, "敵は吹き飛んだ: %s" % w.enemies[0].x)
-	eq(TW.of_type(evs, "hurt").size(), 1, "自分も当たる(相打ち)")
+	eq(TW.of_type(evs, "hurt").size(), 0, "先に当てたので殴りは消える")
 	return true

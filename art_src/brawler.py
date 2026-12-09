@@ -90,6 +90,14 @@ def build(kit):
     rig.pose(226, duck, offset=(-0.12, -0.16))
     rig.pose(236, duck, offset=(-0.1, -0.15))
     rig.pose(245, GUARD, offset=(0, -0.035))
+    # 跳ぶ(261〜284 = 1 拍): 踏み切り → 膝を抱えて拳を上げる → 降りる前に脚を伸ばす(高さは core が足元を動かす)
+    tuck = {**GUARD, "spine": 8, "head": -6, "thigh_n": 85, "shin_n": -105, "thigh_f": 60, "shin_f": -95,
+            "arm_n": 70, "fore_n": 100, "arm_f": 55, "fore_f": 120}
+    reach = {**GUARD, "thigh_n": 25, "shin_n": -30, "thigh_f": 10, "shin_f": -20}
+    rig.pose(261, {**GUARD, "thigh_n": 20, "shin_n": -15, "thigh_f": -15, "shin_f": -10}, offset=(0, 0))
+    rig.pose(267, tuck, offset=(0, 0.18))
+    rig.pose(276, tuck, offset=(0, 0.18))
+    rig.pose(285, reach, offset=(0, 0.02))
 
     return {
         "size_px": (320, 320),
@@ -101,5 +109,6 @@ def build(kit):
             "walk": {"start": 101, "end": 148, "loop": True, "beats": 2},
             "heavy": {"start": 161, "end": 208, "loop": False, "beats": 2, "marks": {"hit": 185}},
             "dodge": {"start": 221, "end": 244, "loop": False, "beats": 1},
+            "jump": {"start": 261, "end": 284, "loop": False, "beats": 1},
         },
     }

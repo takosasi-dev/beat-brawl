@@ -25,6 +25,10 @@ const A_GOOD_RATE := 0.7
 const STAGE_MIN_X := 80.0
 const STAGE_MAX_X := 1200.0
 const PLAYER_START_X := 400.0
+# 面の検査(Phase 3。§9.11 に無い)。MAX_BPM: これより速いと、被弾の無敵(HURT_INVULN_TICKS)が twin の 2 体目の殴り(1 拍後の窓)を消す
+# (窓の始まり ≥ 1 回目の窓の終わり + 無敵 ⇔ 7200 / bpm ≥ 13 + 36)。LAST_WAVE_MARGIN_BARS: 最後の波から曲の終わりまでの小節の最小(倒し残しの C を面の作りで避ける)
+const MAX_BPM := 146.0
+const LAST_WAVE_MARGIN_BARS := 4
 
 # --- 殴る人(§9.11 に無い)
 const WALK_SPEED := 300.0  # px/秒
@@ -40,11 +44,15 @@ const HEAVY_RECOVER_TICKS := 24  # 当たった後に動けない(200 ms)
 const DODGE_TICKS := 24  # 後ろへ下がる長さ(200 ms)。この間は無敵(FR-4)
 const DODGE_DIST := 130.0
 const DODGE_RECOVER_TICKS := 6  # 下がり終えてから次の技まで
+const JUMP_BEATS := 1.0  # 跳んでから降りるまでの拍の数(FR-1。Phase 3 で足した。拍の長さで作る D-8 と同じ考え)
+const JUMP_HEIGHT := 110.0  # 一番高い所(px)
+const JUMP_CLEAR := 40.0  # この高さ以上に居れば、床を払う殴り(突進)は届かない。ほかの殴りは宙でも当たる
 
 # --- 敵(§9.8。§9.11 に無い)。ENEMY_HIT_MS は §9.11
 const ENEMY_HIT_MS := 120
-const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0, "rusher": 6.0, "guard": 8.0, "drummer": 6.0, "twin": 4.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
-# 数えの刻み(半拍の数)。普段は 1 拍ずつ 3・2・1(殴るまで 3 拍)。drummer が叩いている間に始めた数えは半拍ずつ(殴るまで 1.5 拍。§9.8「2 拍に縮む」の読み方)
+const ENEMY_HP := {"dummy": 16.0, "puncher": 6.0, "rusher": 6.0, "guard": 8.0, "drummer": 6.0, "twin": 4.0, "boss_1": 300.0}  # 木の人形は最初の 4 小節を殴り続けられる固さ
+# 数えの刻み(半拍の数)。普段は 1 拍ずつ 3・2・1(殴るまで 3 拍)。drummer が叩いている間に始めた数えは半拍ずつ(殴るまで 1.5 拍。§9.8「2 拍に縮む」の読み方。
+# INV-4 の 3・2・1 を保って刻みを半拍にする形で決定 2026-12-05)
 const COUNT_HALVES := 2
 const COUNT_HALVES_DRUM := 1
 const TELEGRAPH_MIN_HALVES := 3  # 数えの 3 から殴るまでの最短(半拍)。全部の攻撃でこれ以上(テストが見る)
@@ -56,23 +64,35 @@ const PUNCHER_STEP := 110.0  # 1 拍で歩く距離
 const PUNCHER_STEP_TICKS := 24  # その距離を何 tick で歩くか(拍の頭から)
 const PUNCHER_RANGE := 100.0  # ここまで近づいたら数えを始める
 const PUNCHER_REACH := 140.0  # 殴りの届く距離(前へ)
+# ボス 1「石拳」(Phase 3。§9.8 の boss_1、形と攻撃は担当のおすすめの案。型の切り替えの小節は面の json の boss_phases)
+const BOSS_PHASES := ["fist", "slam", "fast"]  # 拳(近づいて殴る)・地鳴らし(床ぜんぶ。跳ぶか避ける)・速い拳(半拍の数えで殴る)
+const BOSS_FIST_REACH := 170.0  # 拳の届く距離(前へ)
+const BOSS_SLAM_EVERY_BEATS := 4  # 地鳴らしの型: 型に入った拍から、この拍ごとに数えを始める(3 拍の数え + 床を払う)
 const KNOCK_SPEED := 900.0  # 吹き飛ばしの初めの速さ(px/秒)
 const KNOCK_DECEL := 3600.0  # 吹き飛ばしの減り(px/秒²)
 
 # --- タイミング合わせ(FR-14・R-1)。1 回の測定で数える押した数、ずれの提案の範囲と刻み(FR-15)
-const CALIB_PRESSES := 64
+const CALIB_PRESSES := 32  # FR-14 の 32 回(Phase 0 の R-1 の測定は 64 回だった)
 const CALIB_MIN_VALID := 8  # これより少なければ提案しない
 const OFFSET_MIN_MS := -100
 const OFFSET_MAX_MS := 100
 const OFFSET_STEP_MS := 5
 
+# --- 区域と保存(Phase 3。§9.12・FR-16。§9.11 に無い)
+const AREAS := 4  # 区域の数(§1)。Phase 3 は区域 1 だけ面がある
+const STAGES_PER_AREA := 3  # 区域ごとの普通の面の数。その後にボス面(id は <区域>-b)
+const UNLOCK_GRADE := "B"  # 前の面の最高がこれ以上で次の面が開く。ボス面なら次の区域(§1「評価で次が開く」の閾値。仕様書に無い)
+const DEFAULT_MUSIC := 0.8  # 曲の音量(0〜1)の初期
+const DEFAULT_SFX := 0.8  # 効果音の音量の初期
+const VOLUME_STEP := 0.1
+const SHAKE_ORDER := ["full", "half", "0"]  # 設定の画面で押すたびに替わる順
+
 const LAYER_OFF_DB := -80.0  # 鳴らさない層の音量
 const DRIFT_SETTLE_MS := 2000.0  # 曲の位置 − 壁の時計 を見始めるまで(再生の出だしを除く)
 const DRIFT_WINDOW_MS := 1000.0  # その差を平均する長さ
-const DEMO_FEVER_BARS := 4  # タイミング合わせの画面: 4 小節ごとに fever の層を入れ・切りする(小節の頭で)
 
 # --- 画面の演出(共通 §4。ui だけが使う。時間は ms)
-const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面は Phase 3。今は起動引数 --shake=0|half|full
+const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面で選ぶ(共通 §4)
 const SHAKE_HIT := {"miss": 0.0, "good": 4.0, "perfect": 7.0}  # 当たりの揺れ(px)
 const SHAKE_HEAVY_ADD := 5.0
 const SHAKE_HURT := 8.0
@@ -83,11 +103,16 @@ const JUDGE_TEXT_MS := 450  # 押した時の判定の字
 const DOWN_FADE_MS := 600
 const BUMP_MS := 200  # 乗り続けた数の字が跳ねる
 const BUMP_SCALE := 0.45
-const STAGE_END_WAIT_MS := 2500  # 面が終わってから最初からやり直すまで
+const STAGE_END_WAIT_MS := 2500  # 面が終わってから結果の画面まで・倒れてから最初からやり直すまで
+const NO_AUDIO_MS := 2000  # 曲が鳴っているのに曲の位置がこの長さ進まなければ「音の出力が見つからない」(§10)
+const SONG_END_SLACK_MS := 1000  # 曲が止まった時、面の長さのこの手前まで来ていれば曲の終わりと見る(それより前なら出力が無い)
+const BOSS_TEXT_MS := 1200  # ボスの型が替わった時の大きな字
+const RESULT_INPUT_DELAY_MS := 700  # 結果の画面は、出てからこの間は決定を受けない(面の最後の押しが漏れない)
 const SFX_VOLUME_DB := -6.0
 const SFX_VOICES := 8
 const BOT_EARLY_MS := 25  # bot が避けるを敵の殴る拍より早く押す長さ
+const BOT_JUMP_EARLY_MS := 150  # bot が地鳴らしの拍より早く跳ぶ長さ
 
-const SMOKE_TIMEOUT_SECONDS := 150.0  # --smoke の打ち切り(面 check: 倒れるまで約 11 秒 + 24 小節 = 48 秒の曲を実時間で流す)
-const SMOKE_SECONDS := 1.0  # タイミング合わせの画面の --smoke(1 秒)
-const SMOKE_MIN_SONG_MS := 300
+const SMOKE_TIMEOUT_SECONDS := 360.0  # --smoke の打ち切り(1-1 の 152 秒の曲を実時間で流し、ほかの画面も通す)
+const SMOKE_STAGE_SECONDS := 220.0  # smoke で 1-1 が結果の画面になるまで待つ上限
+const SMOKE_CALIB_SECONDS := 3.0  # smoke でタイミング合わせの画面で押し続ける長さ

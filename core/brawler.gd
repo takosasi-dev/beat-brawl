@@ -1,6 +1,6 @@
-# 殴る人の状態と動き(FR-1〜FR-4・FR-10): 歩く・弱い殴り(3 回まで続く)・強い殴り(押した拍の次の拍で当たる)・避ける(後ろへ下がり無敵)・被弾(短い無敵)。
+# 殴る人の状態と動き(FR-1〜FR-4・FR-10): 歩く・跳ぶ・弱い殴り(3 回まで続く)・強い殴り(押した拍の次の拍で当たる)・避ける(後ろへ下がり無敵)・被弾。
 # 拍の判定は beat.gd、当たりは world が決める。ここは「いま何をしているか」と、技を始められるか・tick ごとの動きだけ。
-# 跳ぶ(FR-1)はどのフェーズの行にも無いので作っていない(報告で確かめる)。見切り避けの次の技の強さ(counter_ready)もここで持つ。
+# 跳ぶは JUMP_BEATS 拍の放物線(高さは経った tick から決める)。宙では技・避けるを出せず、歩くは効く。見切り避けの次の技の強さもここで持つ。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
@@ -21,6 +21,20 @@ var dodge_until := -1  # この tick まで下がる・無敵
 var hurt_until := -1  # この tick まで被弾の無敵(FR-10)
 var counter_ready := false  # 見切り避けをした。次の技が COUNTER_MUL 倍(FR-4)
 var heavy_counter := false  # 溜めている強い殴りが見切り避けの次の技
+var air_ticks := 0  # いまの跳びの長さ(tick)。0 なら床の上
+var air_t := 0  # 跳んでから経った tick(ヒットストップの間は進まない)
+
+
+func airborne() -> bool:
+	return air_ticks > 0
+
+
+## 床からの高さ(px)。放物線 4h·t(1−t)。
+func height() -> float:
+	if air_ticks <= 0:
+		return 0.0
+	var t := float(air_t) / air_ticks
+	return 4.0 * B.JUMP_HEIGHT * t * (1.0 - t)
 
 
 func invuln(tick: int) -> bool:
@@ -34,8 +48,12 @@ func take_counter() -> bool:
 	return c
 
 
-## 技を始められるか。避けるは避けている間だけ受けない(他の技の途中でも出せる)。
+## 技を始められるか。宙では何も始めない。避けるは避けている間だけ受けない(他の技の途中でも出せる)。跳ぶは避けるの間も受けない。
 func can_start(action: String, tick: int) -> bool:
+	if airborne():
+		return false
+	if action == "jump":
+		return tick > lock_until and act != "heavy_wind" and act != "dodge"
 	if action == "dodge":
 		return not (act == "dodge" and tick < dodge_until)
 	return tick > lock_until and act != "heavy_wind"
@@ -48,6 +66,13 @@ func start_light(tick: int, chain_ticks: int) -> int:
 	_set_act("light", tick)
 	lock_until = tick + B.LIGHT_LOCK_TICKS
 	return combo
+
+
+## 跳ぶ(FR-1)。air = 宙に居る tick の数。
+func start_jump(air: int) -> void:
+	air_ticks = maxi(air, 1)
+	air_t = 0
+	combo = 0
 
 
 func start_heavy(tick: int, land_tick: int, timing: String) -> void:
@@ -90,6 +115,11 @@ func _set_act(a: String, tick: int) -> void:
 ## 1 tick の動き(ヒットストップの間は呼ばない)。ticks_per_beat は 1 拍の tick の数(弱い殴りの絵を 1 拍見せる)。
 func move(tick: int, ticks_per_beat: float) -> void:
 	vx = 0.0
+	if airborne():
+		air_t += 1
+		if air_t >= air_ticks:
+			air_ticks = 0
+			air_t = 0
 	if act == "dodge":
 		if tick < dodge_until:
 			vx = -facing * B.DODGE_DIST * B.TICK_HZ / B.DODGE_TICKS

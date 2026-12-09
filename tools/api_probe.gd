@@ -1,6 +1,6 @@
 # このプロジェクトで使う Godot の API 名が、この版の ClassDB に実在するかを確かめて印字する(仕様書 §0「推測で書かない」)。
 # 実行: python tools/gd.py run res://tools/api_probe.gd   全部あれば API_OK、無ければ MISSING の行と終了コード 1。
-# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。曲の位置と 2 層の再生、Phase 1 の画面・入力・効果音、Phase 2 の Array の名前を足した。
+# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。曲の位置と 2 層の再生、Phase 1 の画面・入力・効果音、Phase 2 の Array、Phase 3 の画面・母線・保存の名前を足した。
 extends SceneTree
 
 const CLASSES := ["AudioStreamSynchronized", "AudioStreamWAV", "AudioStreamPlayer"]
@@ -28,8 +28,30 @@ const METHODS := {
 	"AudioStream": ["get_length"],
 	"DirAccess": ["get_directories_at", "get_files_at"],
 	"Engine": ["get_process_frames"],
+	# Phase 3: 画面一式・保存・設定(音量の母線)・キーの割り当て・自動の一時停止・字体
+	"AudioServer#bus": ["add_bus", "set_bus_name", "set_bus_send", "get_bus_index", "set_bus_mute", "is_bus_mute", "set_bus_volume_db",
+		"get_bus_volume_db", "get_bus_count"],
+	"InputMap#keys": ["load_from_project_settings", "action_erase_event"],
+	"Input#ui": ["parse_input_event", "get_connected_joypads"],
+	"OS#keys": ["get_keycode_string"],
+	"Viewport": ["gui_get_focus_owner", "set_input_as_handled"],
+	"Control": ["grab_focus", "has_focus", "add_theme_font_size_override", "add_theme_color_override", "add_theme_constant_override",
+		"get_theme_font"],
+	"Range": ["set_value_no_signal"],
+	"Font": ["has_char"],
+	"DirAccess#files": ["copy_absolute", "remove_absolute"],
+	"Node": ["get_viewport", "queue_free"],
 }
 const PROPS := {
+	"AudioStreamPlayer#bus": ["bus", "stream_paused"],
+	"AudioServer": ["bus_count"],
+	"Theme": ["default_font", "default_font_size"],
+	"BaseButton": ["disabled", "button_pressed", "focus_mode"],
+	"Button": ["alignment", "text"],
+	"Range": ["min_value", "max_value", "step", "value"],
+	"Node": ["process_mode"],
+	"CanvasItem#visible": ["visible"],
+	"InputEventAction": ["action", "pressed"],
 	"AnimatedSprite2D": ["sprite_frames", "centered", "offset", "flip_h", "frame", "animation", "speed_scale"],
 	"AtlasTexture": ["atlas", "region"],
 	"Label": ["text", "horizontal_alignment"],
@@ -43,6 +65,9 @@ const PROPS := {
 const SIGNALS := {
 	"AnimatedSprite2D": ["frame_changed", "animation_finished"],
 	"CanvasItem": ["draw"],
+	"BaseButton": ["pressed", "toggled"],
+	"Range": ["value_changed"],
+	"Input": ["joy_connection_changed"],
 }
 
 
@@ -52,14 +77,16 @@ func _initialize() -> void:
 		if not ClassDB.class_exists(cls):
 			print("MISSING class %s" % cls)
 			missing += 1
-	for cls: String in METHODS:
-		for m: String in METHODS[cls]:
+	for key: String in METHODS:  # 「クラス#目印」は同じクラスを 2 回書くための名前(# の後ろは見ない)
+		var cls := key.get_slice("#", 0)
+		for m: String in METHODS[key]:
 			if not ClassDB.class_has_method(cls, m):
 				print("MISSING method %s.%s" % [cls, m])
 				missing += 1
-	for cls: String in PROPS:
+	for key: String in PROPS:
+		var cls := key.get_slice("#", 0)
 		var names := ClassDB.class_get_property_list(cls).map(func(p: Dictionary) -> String: return p["name"])
-		for p: String in PROPS[cls]:
+		for p: String in PROPS[key]:
 			if not p in names:
 				print("MISSING property %s.%s" % [cls, p])
 				missing += 1

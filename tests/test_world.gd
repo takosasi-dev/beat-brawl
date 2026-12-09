@@ -257,8 +257,16 @@ func test_inv4_counts_before_attack() -> bool:
 	return true
 
 
+## 面に縮んだ数え(半拍ずつの 3・2・1)が出ないか: drummer が居らず、ボスの速い拳の型も無い。真なら check_counts は 1 拍ずつだけを通す。
+static func strict_counts(st: Dictionary) -> bool:
+	var drum: bool = st["waves"].any(func(w: Dictionary) -> bool: return w["enemies"].any(
+		func(en: Dictionary) -> bool: return en["kind"] == "drummer"))
+	var fast: bool = st.get("boss_phases", []).any(func(p: Dictionary) -> bool: return p["phase"] == "fast")
+	return not (drum or fast)
+
+
 ## 敵の殴り(enemy_attack の半拍 a)の前に、同じ敵の数え 3・2・1 が半拍 a−3s・a−2s・a−s に出ているか(s は刻み)。外れた物の説明を返す。
-## 殴りは拍の頭(a が偶数)。strict なら s は普段の刻み(1 拍)だけ、そうでなければ drummer の縮めた刻みも通す。
+## 殴りは拍の頭(a が偶数)。strict なら s は普段の刻み(1 拍)だけ、そうでなければ縮めた刻みも通す。
 static func check_counts(evs: Array, strict: bool = true) -> Array:
 	var bad: Array = []
 	var counts := {}  # id → [[半拍, n], ...]
@@ -338,7 +346,7 @@ func test_bot_plays_first_stage_through() -> bool:
 	ok(on.size() >= 15, "拍に乗った当たり %d" % on.size())
 	ok(of_type(evs, "heavy_land").size() >= 3, "強い殴り")
 	ok(of_type(evs, "dodge").size() >= 1, "避けた")
-	eq(of_type(evs, "down").size(), 5, "人形と殴る敵 4 体を倒した")
+	eq(of_type(evs, "down").size(), rec["snapshot"]["enemies"].size(), "人形と殴る敵と盾を全部倒した")
 	eq(of_type(evs, "hurt").size(), 0, "bot は全部避ける")
 	eq(check_counts(evs), [], "殴りの前に毎回 3・2・1(AC-7)")
 	var streaks := of_type(evs, "streak").map(func(e: Dictionary) -> int: return e["n"])
@@ -350,9 +358,7 @@ func test_ac7_all_stages_counts() -> bool:
 	for id: String in Chart.list_ids():
 		var st: Dictionary = Chart.load_stage(id)["stage"]
 		var rec := Bot.record(st)
-		# drummer の居る面は、縮んだ数え(半拍ずつの 3・2・1)も通す
-		var strict: bool = not st["waves"].any(func(w: Dictionary) -> bool: return w["enemies"].any(
-			func(en: Dictionary) -> bool: return en["kind"] == "drummer"))
+		var strict := strict_counts(st)  # drummer・ボスの速い拳の面は、縮んだ数え(半拍ずつの 3・2・1)も通す
 		eq(check_counts(rec["events"], strict), [], "%s の数え(AC-7)" % id)
 		# 避けない時も(敵がより多く殴る。体力 0 で倒れた所まで)
 		var idle: Array = rec["inputs"].map(func(i: Dictionary) -> Dictionary: return Bot.idle_input(i["song_ms"]))

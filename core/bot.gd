@@ -1,5 +1,5 @@
 # 自動で遊ぶ bot と入力の記録(テストと --smoke が使う。遊びの決まりは持たない。仕様書 §2 の tests/bot の役目、exe の smoke でも使うので core に置く)。
-# snapshot と曲の位置だけを見る: 近くの敵へ歩き、拍の頭の直後に弱い殴り(4 拍目ごとと構えた guard には強い殴り)、次の拍に殴る敵が届くなら少し前に避ける。
+# snapshot と曲の位置だけを見る: 近くの敵へ歩き、拍の頭の直後に弱い殴り(4 拍目ごとと構えた guard には強い殴り)、次の拍に殴る敵が届くなら少し前に避ける(地鳴らしは跳ぶ)。
 # record() は作り物の曲の位置(16・17・17 ms のフレーム)で 1 面を通し、[入力, ...](各入力に song_ms)を返す。
 extends RefCounted
 
@@ -30,11 +30,13 @@ func decide(snap: Dictionary, song_ms: int) -> Dictionary:
 	var me: Dictionary = snap["brawler"]
 	var me_x: float = me["pos"][0]
 	var next_beat: int = int(snap["beat"]["index"]) + 1
-	# 次の拍で殴る敵が届く所に居れば、その拍の少し前で避ける
+	# 次の拍で殴る敵が届く所に居れば、その拍の少し前で避ける(ボスの地鳴らしは跳ぶ)
 	for e: Dictionary in snap["enemies"]:
 		if int(e["attack_half"]) == 2 * next_beat and _threat(e, me_x):
-			if next_beat > _last_beat and song_ms >= Beat.beat_ms(next_beat, bpm, offset_ms) - B.BOT_EARLY_MS:
-				inp["dodge"] = true
+			var slam: bool = e["attack"] == "slam"
+			var early: int = B.BOT_JUMP_EARLY_MS if slam else B.BOT_EARLY_MS
+			if next_beat > _last_beat and song_ms >= Beat.beat_ms(next_beat, bpm, offset_ms) - early:
+				inp["jump" if slam else "dodge"] = true
 				_last_beat = next_beat
 			return inp
 	var target: Variant = null
@@ -62,9 +64,11 @@ func decide(snap: Dictionary, song_ms: int) -> Dictionary:
 
 static func _threat(e: Dictionary, me_x: float) -> bool:
 	var dx := (me_x - float(e["pos"][0])) * int(e["facing"])
+	if e["attack"] == "slam":
+		return true
 	if e["kind"] == "rusher":
 		return dx >= -B.LIGHT_BACK - 10.0
-	return absf(dx) <= B.PUNCHER_REACH + 10.0
+	return absf(dx) <= (B.BOSS_FIST_REACH if e["kind"] == "boss_1" else B.PUNCHER_REACH) + 10.0
 
 
 ## 1 面を作り物の曲の位置で通す。{inputs, events, snapshot}(snapshot は終わった時の物)。

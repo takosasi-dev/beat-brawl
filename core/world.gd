@@ -36,6 +36,8 @@ var _ticks_per_beat := 0.0
 var _chain_ticks := 0
 var _hit_ticks := 0
 var _waves := {}
+var boss_phase := ""  # ボスのいまの型(面の json の boss_phases。曲の区切りの小節の頭で替わる)
+var _boss_phases := {}  # 小節 → 型
 var _next_id := 0
 var _pending: Array = []  # 届いた入力(届いた tick の順)
 var _state := "playing"
@@ -54,6 +56,8 @@ func _init(stage_doc: Dictionary, seed_value: int, judge_offset_ms: int = 0) -> 
 	_hit_ticks = int(B.ENEMY_HIT_MS * B.TICK_HZ / 1000.0)
 	_waves = Chart.waves_by_beat(stage)
 	_safe_until_bar = int(stage.get("safe_until_bar", 0))
+	for p: Dictionary in stage.get("boss_phases", []):
+		_boss_phases[int(p["bar"])] = str(p["phase"])
 
 
 func state() -> String:
@@ -66,8 +70,8 @@ func events() -> Array:
 	return out
 
 
-## 入力 {move_x, light, heavy, dodge, song_ms}(§9.1)。light・heavy・dodge は「このフレームで押した」。move_x は次の入力まで続く。
-## jump は使わない(跳ぶはまだ作っていない)。
+## 入力 {move_x, jump, light, heavy, dodge, song_ms}(§9.1)。jump・light・heavy・dodge は「このフレームで押した」。move_x は次の入力まで続く。
+## 跳ぶは技でないので判定しない(乗り続けた数に関わらない)。
 func push_input(input: Dictionary) -> void:
 	var e := input.duplicate()
 	e["tick"] = tick_of(int(input["song_ms"]))
@@ -106,9 +110,9 @@ func step() -> void:
 		hitstop_left -= 1
 		return
 	_take_inputs()  # 同じ tick に届いた避けるは、敵の当たりより先に効く(殴る拍ちょうどの避けるは当たらない)
-	_enemy_hits()
 	if brawler.act == "heavy_wind" and tick >= brawler.heavy_land_tick:
-		_land_heavy()
+		_land_heavy()  # 敵の殴る拍の頭に当たる強い殴りは、先に当てた方が勝ち(吹き飛ばして殴りを消す。決定 2026-12-05)
+	_enemy_hits()
 	brawler.move(tick, _ticks_per_beat)
 	for e: EnemyKinds.Enemy in enemies:
 		EnemyKinds.move(e)
@@ -119,6 +123,9 @@ func _on_beat(b: int) -> void:
 	_events.append({"type": "beat", "index": b, "bar": bar})
 	if b % 4 == 0:
 		fever.on_bar(bar, _events)  # 入る・終わるは小節の頭(FR-9)
+		if _boss_phases.has(bar):
+			boss_phase = _boss_phases[bar]
+			_events.append({"type": "boss_phase", "phase": boss_phase, "bar": bar})
 	if _waves.has(b):
 		_events.append({"type": "wave", "bar": bar})
 		for en: Dictionary in _waves[b]:
@@ -127,6 +134,9 @@ func _on_beat(b: int) -> void:
 			_next_id += made.size()
 	var fast := enemies.any(func(e: EnemyKinds.Enemy) -> bool: return e.kind == "drummer" and e.state == "drum")
 	for e: EnemyKinds.Enemy in enemies:
+		if e.kind == "boss_1" and e.phase != boss_phase:
+			e.phase = boss_phase
+			e.phase_beat = b
 		EnemyKinds.on_beat(e, b, brawler.x, fast, enemies)
 
 
@@ -142,8 +152,8 @@ func _enemy_hits() -> void:
 			continue
 		if brawler.invuln(tick):
 			e.hit_dodged = true
-		elif EnemyKinds.reaches(e, brawler.x):
-			e.hit_seen = true
+		elif EnemyKinds.reaches(e, brawler.x) and not (EnemyKinds.sweeps_floor(e) and brawler.height() >= B.JUMP_CLEAR):
+			e.hit_seen = true  # 床を払う殴りは、跳んで高い所に居れば届かない
 		if tick == start + _hit_ticks - 1:
 			_resolve_attack(e)
 
@@ -176,7 +186,8 @@ func _break_streak() -> void:
 
 ## 面の終わり(曲の終わり)と倒れた時の評価(§9.10)。
 func _finish(type: String, standing: bool) -> void:
-	var all_down := enemies.all(func(e: EnemyKinds.Enemy) -> bool: return e.state == "down")
+	# 倒し残し(C)に木の人形は数えない(殴らない教える用。§9.8。Phase 3 の担当の判断、依頼者に確かめる)
+	var all_down := enemies.all(func(e: EnemyKinds.Enemy) -> bool: return e.state == "down" or e.kind == "dummy")
 	result = {"type": type, "grade": Grade.of(perfect_count, good_count, judged, hurt_count, all_down, standing),
 		"perfect_rate": Grade.rate(perfect_count, judged), "good_rate": Grade.rate(perfect_count + good_count, judged),
 		"hurts": hurt_count, "all_down": all_down, "judged": judged}
@@ -187,6 +198,9 @@ func _take_inputs() -> void:
 	while not _pending.is_empty() and int(_pending[0]["tick"]) <= tick:
 		var inp: Dictionary = _pending.pop_front()
 		brawler.move_x = clampi(int(inp.get("move_x", 0)), -1, 1)
+		if bool(inp.get("jump", false)) and brawler.can_start("jump", tick):
+			brawler.start_jump(roundi(B.JUMP_BEATS * _ticks_per_beat))
+			_events.append({"type": "jump"})
 		for p: String in PRESSES:
 			if bool(inp.get(p, false)) and brawler.can_start(p, tick):
 				_press(p, int(inp["song_ms"]))
@@ -283,7 +297,11 @@ func _hit(e: EnemyKinds.Enemy, timing: String, base: float, by: String, knock: b
 	var stop: int = B.HITSTOP_TICKS[timing] + (B.HITSTOP_HEAVY_ADD if by == "heavy" and timing != "miss" else 0)
 	hitstop_left = maxi(hitstop_left, stop)
 	if e.hp <= 0.0 or (knock and e.kind != "dummy"):
+		var at_head := e.attack_beat >= 0 and not e.attack_done and tick == Beat.tick_of_beat(e.attack_beat, bpm)
 		_resolve_attack(e)  # 窓の途中で倒す・吹き飛ばすと、殴りはその時まで見た分で決まる(Phase 1 と同じ結果)
+		if at_head and e.kind == "boss_1" and e.hp > 0.0:  # ボスは吹き飛ばないので、殴る拍の頭に先に当てたら殴りを消すだけ
+			EnemyKinds.stagger(e)
+			_events.append({"type": "stagger", "id": e.id})
 	if e.hp <= 0.0:
 		e.state = "down"
 		e.count = 0
@@ -305,18 +323,21 @@ func snapshot() -> Dictionary:
 	var list: Array = []
 	for e: EnemyKinds.Enemy in enemies:
 		list.append({"id": e.id, "kind": e.kind, "pos": _xy(e.x), "hp": e.hp, "count": EnemyKinds.count_of(e), "state": e.state,
-			"facing": e.facing, "attack_half": e.attack_half, "guard": e.kind == "guard" and e.guard_up, "lead": e.lead})
+			"facing": e.facing, "attack_half": e.attack_half, "guard": e.kind == "guard" and e.guard_up, "lead": e.lead,
+			"attack": e.attack_kind if e.attack_half >= 0 else ""})
 	return {
 		"tick": tick,
 		"state": _state,
 		"hitstop_left": hitstop_left,
-		"brawler": {"pos": _xy(brawler.x), "vel": [brawler.vx, 0.0], "facing": brawler.facing, "anim": brawler.act,
+		"brawler": {"pos": [brawler.x, brawler.height()], "vel": [brawler.vx, 0.0], "facing": brawler.facing,
+			"anim": "jump" if brawler.airborne() and brawler.act != "hurt" else brawler.act,
 			"anim_beat_phase": _anim_phase(pos), "hp": brawler.hp, "invuln": brawler.invuln(tick), "combo": brawler.combo,
 			"counter": brawler.counter_ready},
 		"beat": {"index": floori(pos), "phase": pos - floori(pos), "bar": floori(pos / 4.0) + 1},
 		"streak": beat.streak,
 		"fever": {"active": fever.active, "bars_left": fever.bars_left},
 		"hurts": hurt_count,
+		"boss_phase": boss_phase,
 		"result": result,
 		"enemies": list,
 	}
@@ -325,6 +346,8 @@ func snapshot() -> Dictionary:
 ## 絵の進み(D-8)。idle・walk は曲の拍の位置、heavy_wind は溜めの 0〜1、ほかは始めてからの拍の数。
 func _anim_phase(pos: float) -> float:
 	var a := brawler.act
+	if brawler.airborne():
+		return float(brawler.air_t) / brawler.air_ticks
 	if a == "idle" or a == "walk":
 		return pos
 	if a == "heavy_wind":

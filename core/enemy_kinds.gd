@@ -1,11 +1,11 @@
-# 敵 6 種と、拍ごとの動き(§9.7・§9.8)。敵は拍の頭で 1 つ動きを決め(歩く・数えを始める・構える・叩く)、数えと殴りは半拍の予定で進む。
-# 殴る半拍(attack_half)は必ず偶数 = 拍の頭。数えは 3・2・1 を step(2 = 1 拍、drummer が叩いている間に始めた数えは 1 = 半拍)ごとに出す(INV-4)。
+# 敵 6 種とボス 1 と、拍ごとの動き(§9.7・§9.8)。敵は拍の頭で 1 つ動きを決め(歩く・数えを始める・構える・叩く)、数えと殴りは半拍の予定で進む。
+# 殴る半拍(attack_half)は必ず偶数 = 拍の頭。数えは 3・2・1 を step(2 = 1 拍、縮んだ数えは 1 = 半拍)ごとに出す(INV-4)。ボスも同じ予定に乗る。
 # 当たり・被弾・構えの崩れは world が決める。ここは敵 1 体の状態と、拍の頭の決め方・半拍の数え・tick ごとの動き(歩く・突進・吹き飛ぶ)だけ。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
 
-const KINDS := ["dummy", "puncher", "rusher", "guard", "drummer", "twin"]
+const KINDS := ["dummy", "puncher", "rusher", "guard", "drummer", "twin", "boss_1"]
 
 
 class Enemy:
@@ -32,6 +32,9 @@ class Enemy:
 	var guard_up := true  # guard の構え
 	var broken_until := -1  # guard: この拍まで構えが崩れている
 	var rush_from := 0.0  # rusher: 突進を始めた x
+	var phase := ""  # ボス: いまの型(B.BOSS_PHASES。面の json の boss_phases で曲の区切りごとに world が入れる)
+	var phase_beat := 0  # ボス: いまの型になった拍
+	var attack_kind := ""  # いま数えている・出した殴りの形(fist・slam。突進は rush)
 
 
 static func make(id: int, kind: String, x: float, born: int) -> Enemy:
@@ -80,8 +83,9 @@ static func _approach(e: Enemy, player_x: float) -> bool:
 	return false
 
 
-## 拍 b で数えを決める。普段は 3 をこの拍に出し、3 拍後に殴る。縮めた数え(fast)は 3 を裏拍に出し、2 拍後の頭で殴る。
-static func start_count(e: Enemy, b: int, fast: bool) -> void:
+## 拍 b で数えを決める。普段は 3 をこの拍に出し、3 拍後に殴る。縮めた数え(fast)は 3 を裏拍に出し、2 拍後の頭で殴る。kind = 殴りの形。
+static func start_count(e: Enemy, b: int, fast: bool, kind: String = "fist") -> void:
+	e.attack_kind = "rush" if e.kind == "rusher" else kind
 	e.step = B.COUNT_HALVES_DRUM if fast else B.COUNT_HALVES
 	var first := 2 * b + (3 * e.step) % 2  # 殴る半拍が偶数(拍の頭)になるように、3 を出す半拍を合わせる
 	_count_to(e, b, first + 3 * e.step)
@@ -128,8 +132,21 @@ static func on_beat(e: Enemy, b: int, player_x: float, fast: bool, all: Array) -
 				_face(e, player_x)
 				_count_to(e, b, p.attack_half + 2)
 				e.step = p.step
+				e.attack_kind = "fist"
 			else:
 				_approach(e, player_x)
+		"boss_1":  # 型は曲の区切りで替わる(boss_phases)。拳 = 近づいて殴る・地鳴らし = 動かず床を払う・速い拳 = 半拍の数えで殴る
+			match e.phase:
+				"fist":
+					if _approach(e, player_x):
+						start_count(e, b, fast, "fist")
+				"slam":
+					_face(e, player_x)
+					if (b - e.phase_beat) % B.BOSS_SLAM_EVERY_BEATS == 0:
+						start_count(e, b, fast, "slam")
+				"fast":
+					if _approach(e, player_x):
+						start_count(e, b, true, "fist")
 
 
 ## 半拍 h の頭: 予定の数え(3・2・1)を出し、殴る半拍で殴る(rusher は突進を始める)。
@@ -142,7 +159,7 @@ static func on_half(e: Enemy, h: int, events: Array) -> void:
 		events.append({"type": "enemy_count", "id": e.id, "n": e.count, "beat": floori(h / 2.0), "half": h})
 	elif d == 0:
 		e.count = 0
-		e.state = "rush" if e.kind == "rusher" else "attack"
+		e.state = {"rush": "rush", "slam": "slam"}.get(e.attack_kind, "attack")
 		e.rush_from = e.x
 		e.attack_beat = floori(h / 2.0)
 		e.attack_done = false
@@ -171,16 +188,32 @@ static func move(e: Enemy) -> void:
 	e.x = clampf(e.x, B.STAGE_MIN_X, B.STAGE_MAX_X)
 
 
-## 殴りが人に届くか。rusher の突進は前の列ぜんぶ(横切る)、ほかは前へ PUNCHER_REACH。
+## 殴りが人に届くか。rusher の突進は前の列ぜんぶ(横切る)、ボスの地鳴らしは床ぜんぶ、ボスの拳は前へ BOSS_FIST_REACH、ほかは前へ PUNCHER_REACH。
 static func reaches(e: Enemy, player_x: float) -> bool:
+	if e.state == "slam":
+		return true
 	var from := e.rush_from if e.state == "rush" else e.x
 	var dx := (player_x - from) * e.facing
-	return dx >= -B.LIGHT_BACK and (e.kind == "rusher" or dx <= B.PUNCHER_REACH)
+	var reach := B.BOSS_FIST_REACH if e.kind == "boss_1" else B.PUNCHER_REACH
+	return dx >= -B.LIGHT_BACK and (e.kind == "rusher" or dx <= reach)
 
 
-## 吹き飛ばす(dir = +1 右・−1 左)。数えと殴りは取り消す(止まったら次の拍から決め直す。INV-4 は崩れない)。木の人形は動かない(§9.8)。
+## 床を払う殴りか(跳んで JUMP_CLEAR より高ければ届かない)。突進とボスの地鳴らし。
+static func sweeps_floor(e: Enemy) -> bool:
+	return e.state == "rush" or e.state == "slam"
+
+
+## ボスの殴りを、殴る拍の頭に先に当てた拍に乗った強い殴りで消す(決定 2026-12-05 の「先に当てた方が勝ち」をボスにも。ボスは吹き飛ばない)。
+static func stagger(e: Enemy) -> void:
+	e.state = "idle"
+	e.count = 0
+	e.attack_half = -1
+	e.attack_beat = -1
+
+
+## 吹き飛ばす(dir = +1 右・−1 左)。数えと殴りは取り消す(止まったら次の拍から決め直す。INV-4 は崩れない)。木の人形とボスは動かない(§9.8)。
 static func knock(e: Enemy, dir: int) -> void:
-	if e.state == "down" or e.kind == "dummy":
+	if e.state == "down" or e.kind == "dummy" or e.kind == "boss_1":
 		return
 	e.state = "knock"
 	e.vx = dir * B.KNOCK_SPEED

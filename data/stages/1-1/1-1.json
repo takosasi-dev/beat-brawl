@@ -1,9 +1,25 @@
-{ "version": 1, "id": "1-1", "bpm": 120, "bars": 16, "offset_ms": 0, "safe_until_bar": 8,
+{ "version": 1, "id": "1-1", "bpm": 120, "bars": 76, "offset_ms": 0, "safe_until_bar": 8,
   "music": { "base": "base.wav", "fever": "fever.wav" },
   "waves": [
     { "bar": 1, "enemies": [ { "kind": "dummy", "x": 560 } ] },
     { "bar": 5, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
     { "bar": 9, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
     { "bar": 10, "enemies": [ { "kind": "puncher", "x": 120 } ] },
-    { "bar": 13, "enemies": [ { "kind": "puncher", "x": 1150 } ] }
+    { "bar": 13, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 17, "enemies": [ { "kind": "guard", "x": 900 } ] },
+    { "bar": 21, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 25, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 29, "enemies": [ { "kind": "guard", "x": 300 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 33, "enemies": [ { "kind": "puncher", "x": 120 } ] },
+    { "bar": 35, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 37, "enemies": [ { "kind": "guard", "x": 1000 } ] },
+    { "bar": 41, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 45, "enemies": [ { "kind": "puncher", "x": 1150 }, { "kind": "guard", "x": 200 } ] },
+    { "bar": 49, "enemies": [ { "kind": "puncher", "x": 120 } ] },
+    { "bar": 51, "enemies": [ { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 53, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 57, "enemies": [ { "kind": "guard", "x": 900 }, { "kind": "puncher", "x": 150 } ] },
+    { "bar": 61, "enemies": [ { "kind": "puncher", "x": 1150 }, { "kind": "puncher", "x": 120 } ] },
+    { "bar": 65, "enemies": [ { "kind": "guard", "x": 400 }, { "kind": "puncher", "x": 1150 } ] },
+    { "bar": 69, "enemies": [ { "kind": "puncher", "x": 120 }, { "kind": "puncher", "x": 1150 }, { "kind": "guard", "x": 700 } ] }
   ] }
